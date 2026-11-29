@@ -1,0 +1,70 @@
+name: Build AquaBest Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'android/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+    inputs:
+      data_mode:
+        description: 'App Data Mode (demo = works offline standalone, api = connects to live backend URL)'
+        required: true
+        default: 'demo'
+        type: choice
+        options:
+          - demo
+          - api
+      api_base_url:
+        description: 'Backend API Base URL when data_mode=api (e.g. https://your-backend.onrender.com)'
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21 (Capacitor 8 / Android Gradle)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web assets & sync Capacitor Android
+        env:
+          VITE_DATA_MODE: ${{ inputs.data_mode || 'demo' }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || '' }}
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build native Android Debug APK
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Upload AquaBest Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AquaBest-Android-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
