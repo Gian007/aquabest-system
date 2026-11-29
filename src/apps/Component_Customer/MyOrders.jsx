@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { FiArrowLeft, FiArrowRight, FiCheckCircle, FiClock, FiClipboard, FiTruck, FiRefreshCcw } from 'react-icons/fi';
+import { FiArrowLeft, FiArrowRight, FiCheckCircle, FiClock, FiShoppingBag, FiTruck, FiRefreshCcw } from 'react-icons/fi';
 import { bottleOptions, calculateLineTotal, formatCustomerMoney, getPaymentMethodLabel, isDelivery } from './orderData.js';
-import { resolveProduct } from '../../data/managerDemo.js';
+import { formatShortTimestamp, resolveProduct } from '../../data/managerDemo.js';
 
 function summary(items = []) {
   return items
@@ -70,7 +70,7 @@ export default function MyOrders({ orders = [], onBack, onNewOrder, onReorder })
               <strong className="tabular-money">{formatCustomerMoney(amount)}</strong>
             </div>
             <div className="saved-order-meta">
-              <FiClock /> {order.createdAt} <span>· {order.paymentStatus}</span>
+              <FiClock /> {formatShortTimestamp(order.createdAt)} <span>· {order.paymentStatus}</span>
             </div>
             {tab === 'ongoing' && (
               <>
@@ -104,7 +104,7 @@ export default function MyOrders({ orders = [], onBack, onNewOrder, onReorder })
 
       {!showing.length && (
         <div className="order-panel empty-orders">
-          <FiClipboard size={30} />
+          <FiShoppingBag size={30} />
           <h2>No orders here yet</h2>
         </div>
       )}

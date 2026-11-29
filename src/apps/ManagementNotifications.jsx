@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { FiBell, FiClipboard, FiDroplet, FiPackage, FiCheck, FiCheckCircle, FiArrowRight, FiInbox } from 'react-icons/fi';
-import { resolveProduct } from '../data/managerDemo.js';
+import { formatOrderTitle, resolveProduct } from '../data/managerDemo.js';
 
 export default function ManagementNotifications({ isStaff, orders = [], stock = [], onNavigate }) {
   const [readIds, setReadIds] = useState([]);
@@ -16,8 +16,8 @@ export default function ManagementNotifications({ isStaff, orders = [], stock = 
             id: 'refill-' + o.id,
             category: 'Refill',
             title: o.status === 'Preparing' ? 'Refill in progress' : 'Refill task assigned',
-            description: `${o.id} · ${o.customer}${o.gallonLabel ? ` (${o.gallonLabel})` : ''} · ${(o.items || []).reduce((n, i) => n + i.quantity, 0)} container(s)`,
-            target: 'refill',
+            description: `${formatOrderTitle(o.customer, o.id)}${o.gallonLabel ? ` · ${o.gallonLabel}` : ''} · ${(o.items || []).reduce((n, i) => n + i.quantity, 0)} container(s)`,
+            target: 'queue',
             icon: FiDroplet,
           });
         });
@@ -28,7 +28,7 @@ export default function ManagementNotifications({ isStaff, orders = [], stock = 
             id: 'ready-' + o.id,
             category: 'Orders',
             title: 'Order ready for handover',
-            description: `${o.id} · ${o.customer} · Preparation completed`,
+            description: `${formatOrderTitle(o.customer, o.id)} · Preparation completed`,
             target: 'orders',
             icon: FiClipboard,
           });
@@ -41,7 +41,7 @@ export default function ManagementNotifications({ isStaff, orders = [], stock = 
             id: 'pending-' + o.id,
             category: 'Orders',
             title: 'Online order needs confirmation',
-            description: `${o.id} · ${o.customer}${o.gallonLabel ? ` (${o.gallonLabel})` : ''} · Review order details`,
+            description: `${formatOrderTitle(o.customer, o.id)}${o.gallonLabel ? ` · ${o.gallonLabel}` : ''} · Review order details`,
             target: 'orders',
             icon: FiClipboard,
           });
@@ -53,8 +53,8 @@ export default function ManagementNotifications({ isStaff, orders = [], stock = 
             id: 'dispatch-' + o.id,
             category: 'Delivery',
             title: 'Order ready for dispatch',
-            description: `${o.id} · ${o.customer} · Assign or review delivery`,
-            target: 'delivery',
+            description: `${formatOrderTitle(o.customer, o.id)} · Assign or review delivery`,
+            target: 'queue',
             icon: FiDroplet,
           });
         });

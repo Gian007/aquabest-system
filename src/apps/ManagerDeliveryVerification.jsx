@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiAlertTriangle, FiCheckCircle, FiCamera, FiSearch, FiX } from 'react-icons/fi';
 import { STAFF_DEMO_KEYS } from '../services/staffDemoAdapter.js';
+import { managementDataAdapter } from '../services/managementDataAdapter.js';
 import { getLocalProof } from './staffProofStorage.js';
-import { formatMoney } from '../data/managerDemo.js';
+import { formatMoney, formatOrderTitle, formatShortTimestamp } from '../data/managerDemo.js';
 import './managerControl.css';
 import './managerSimplified.css';
 import './managerReview.css';
@@ -116,6 +117,27 @@ export default function ManagerDeliveryVerification({ managerOrders = [], onNoti
   useEffect(() => () => { if (proof) URL.revokeObjectURL(proof); }, [proof]);
 
   const records = useMemo(() => {
+    const isApiMode = !managementDataAdapter.isDemo;
+    if (isApiMode) {
+      const localById = new Map(staffOrders.map((o) => [o.id, o]));
+      return managerOrders
+        .filter((o) => o.service !== 'Walk-in' && o.source !== 'Walk-in' && (['Delivered', 'Completed', 'Cancelled'].includes(o.status) || o.service === 'Collect & Return (Same Bottles)'))
+        .slice(0, 40)
+        .map((o) => {
+          const local = localById.get(o.id);
+          return {
+            ...o,
+            quantity: qty(o),
+            stage: o.status === 'Delivered' ? 'delivered' : o.status === 'Completed' ? 'picked' : o.status === 'Cancelled' ? 'failed' : 'collection',
+            collectionRequired: o.service === 'Collect & Return (Same Bottles)',
+            deliveredBy: local?.deliveredBy || o.assigned || 'Staff A',
+            deliveredAt: local?.deliveredAt || o.completed_at || o.date,
+            collectedQty: local?.collectedQty ?? o.collectedQty,
+            cashCollected: local?.cashCollected ?? o.cashCollected,
+            podRecorded: local?.podRecorded ?? false
+          };
+        });
+    }
     const staffCompleted = staffOrders.filter((o) => ['delivered', 'picked', 'failed'].includes(o.stage) || o.collectedAt || o.issueReason);
     const seen = new Set(staffCompleted.map((o) => o.id));
     const managerRecent = managerOrders
@@ -266,14 +288,18 @@ export default function ManagerDeliveryVerification({ managerOrders = [], onNoti
           return (
             <article className="manager-control-panel manager-review-card" key={o.id}>
               <div className="manager-control-order-head">
-                <strong>
-                  {o.id} · {o.customer}
-                  {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                  {formatOrderTitle(o.customer, o.id)}
                 </strong>
                 <span className={'manager-control-tag ' + (review?.result === 'verified' || review?.result === 'resolved' ? 'ok' : review?.result === 'action_required' ? 'danger' : '')}>
                   {labelFor(statusFor(o))}
                 </span>
               </div>
+              {o.gallonLabel && (
+                <div className="gallon-tag-row">
+                  <span className="gallon-tag">{o.gallonLabel}</span>
+                </div>
+              )}
               <p className="manager-control-help">
                 {transaction(o)} · {o.address || o.gallonLabel || 'Station record'} · {o.deliveredBy || o.collectedBy || o.releasedBy || 'Staff'}
               </p>
@@ -294,7 +320,7 @@ export default function ManagerDeliveryVerification({ managerOrders = [], onNoti
                   <small>Next: {review.nextAction}</small>
                 </div>
               )}
-              <p className="manager-control-help">Reported {o.deliveredAt || o.collectedAt || o.releasedAt || o.failedAt || '—'}</p>
+              <p className="manager-control-help">Reported {formatShortTimestamp(o.deliveredAt || o.collectedAt || o.releasedAt || o.failedAt)}</p>
               <button type="button" className="manager-control-secondary" onClick={() => open(o)}>
                 {review ? 'View / Update Review' : 'Review Order'}
               </button>

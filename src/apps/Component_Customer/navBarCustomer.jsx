@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { RxHamburgerMenu, RxCross2 } from 'react-icons/rx';
-import { FiCheckCircle, FiClipboard, FiLogOut, FiShield } from 'react-icons/fi';
+import { FiCheckCircle, FiLogOut, FiShield, FiShoppingCart } from 'react-icons/fi';
 import logo from '../../assets/AquaBest logo.png';
+import { useSmartScrollNav } from '../../hooks/useSmartScrollNav.js';
 
 export default function NavBarCustomer({
   customer,
@@ -10,16 +11,18 @@ export default function NavBarCustomer({
   onOrders,
   onVerifyEmail,
   onSignOut,
-  page = 'home'
+  page = 'home',
+  ongoingCount = 0
 }) {
   const [isOpen, setIsOpen] = useState(false);
+  const navVisible = useSmartScrollNav(isOpen, page);
   const go = (action) => {
     setIsOpen(false);
     action?.();
   };
 
   return (
-    <header className="customer-header">
+    <header className={'customer-header' + (navVisible ? '' : ' is-hidden')}>
       <nav className="navbar container-fluid px-3 px-md-4" aria-label="Main navigation">
         <button type="button" className="logo-button" onClick={() => go(onHome)} aria-label="AquaBest home">
           <img src={logo} alt="AquaBest" className="customer-logo" />
@@ -27,11 +30,17 @@ export default function NavBarCustomer({
         <div className="d-flex align-items-center gap-2">
           <button
             type="button"
-            className={'icon-button ' + (page === 'orders' ? 'active-icon' : '')}
+            className={'icon-button customer-cart-btn ' + (page === 'orders' ? 'active-icon' : '')}
             onClick={() => go(onOrders)}
-            aria-label="My Orders"
+            aria-label={ongoingCount > 0 ? `My Orders (${ongoingCount} ongoing)` : 'My Orders'}
+            title="My Orders"
           >
-            <FiClipboard size={22} />
+            <FiShoppingCart size={21} aria-hidden="true" />
+            {ongoingCount > 0 && (
+              <span className="customer-cart-badge" aria-hidden="true">
+                {ongoingCount > 9 ? '9+' : ongoingCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -58,7 +67,7 @@ export default function NavBarCustomer({
           )}
           <button type="button" onClick={() => go(onHome)}>Home</button>
           <button type="button" onClick={() => go(onOrder)}>Order Water</button>
-          <button type="button" onClick={() => go(onOrders)}>My Orders</button>
+          <button type="button" onClick={() => go(onOrders)}>My Orders {ongoingCount > 0 ? `(${ongoingCount})` : ''}</button>
           {customer && !customer.emailVerified && onVerifyEmail && (
             <button type="button" onClick={() => go(onVerifyEmail)}>Verify Email Address</button>
           )}

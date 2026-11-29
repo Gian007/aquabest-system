@@ -1,0 +1,14 @@
+# Render Blueprint — One-click 24/7 Cloud Hosting for AquaBest Express + SQLite Backend
+services:
+  - type: web
+    name: aquabest-backend
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm run dev:backend
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: API_HOST
+        value: 0.0.0.0

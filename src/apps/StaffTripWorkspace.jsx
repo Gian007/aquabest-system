@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiCamera, FiCheckCircle, FiClipboard, FiMapPin, FiTruck, FiWifiOff } from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
-import { formatMoney } from '../data/managerDemo.js';
+import { formatMoney, formatOrderTitle } from '../data/managerDemo.js';
 
 const labelFor = (o) =>
   o.stage === 'collectionClaimed' || o.stage === 'collectionTransit' ? 'Collect' : o.stage === 'refilling' ? 'Refill' : 'Delivery';
@@ -83,11 +83,15 @@ export default function StaffTripWorkspace({
               {waiting.map((o) => (
                 <article className="staffapp-trip-stop" key={o.id}>
                   <div>
-                    <strong>
-                      {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
-                    <small>{o.id} · {o.quantity || o.items?.reduce((n, i) => n + i.quantity, 0)} containers · {formatMoney(o.amount)}</small>
+                    {o.gallonLabel && (
+                      <div className="gallon-tag-row">
+                        <span className="gallon-tag">{o.gallonLabel}</span>
+                      </div>
+                    )}
+                    <small>{o.quantity || o.items?.reduce((n, i) => n + i.quantity, 0)} containers · {formatMoney(o.amount)}</small>
                     {o.address && <small><FiMapPin /> {o.address}</small>}
                   </div>
                   <button type="button" className="staffapp-primary" onClick={() => onComplete(o.id)}>
@@ -125,11 +129,15 @@ export default function StaffTripWorkspace({
                     onChange={(e) => setSelected((prev) => (e.target.checked ? [...prev, o.id] : prev.filter((id) => id !== o.id)))}
                   />
                   <span>
-                    <strong>
-                      {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
-                    <small>{o.id} · {o.address || 'No address provided'}</small>
+                    {o.gallonLabel && (
+                      <div className="gallon-tag-row">
+                        <span className="gallon-tag">{o.gallonLabel}</span>
+                      </div>
+                    )}
+                    <small>{o.address || 'No address provided'}</small>
                   </span>
                 </label>
               ))}
@@ -154,11 +162,15 @@ export default function StaffTripWorkspace({
                 <article key={o.id} className={'staffapp-task-mini staffapp-type-' + (labelFor(o) === 'Collect' ? 'collection' : labelFor(o) === 'Refill' ? 'refill' : 'delivery')}>
                   <div>
                     <span className="staffapp-mini-type">{labelFor(o)}</span>
-                    <strong>
-                      {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
-                    <small>{o.id} · {stageLabel(o)}</small>
+                    {o.gallonLabel && (
+                      <div className="gallon-tag-row">
+                        <span className="gallon-tag">{o.gallonLabel}</span>
+                      </div>
+                    )}
+                    <small>{stageLabel(o)}</small>
                   </div>
                   <div>
                     <button type="button" className="staffapp-secondary" onClick={() => onDetails(o.id)}>Details</button>
@@ -180,12 +192,16 @@ export default function StaffTripWorkspace({
               return (
                 <article className="staffapp-task-mini" key={o.id}>
                   <div>
-                    <strong>
-                      {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
+                    {o.gallonLabel && (
+                      <div className="gallon-tag-row">
+                        <span className="gallon-tag">{o.gallonLabel}</span>
+                      </div>
+                    )}
                     <small>
-                      {o.id} · {o.stage === 'delivered' ? 'Delivered' : o.stage === 'walkin_completed' ? 'Walk-in Counter' : 'Picked Up'} ·{' '}
+                      {o.stage === 'delivered' ? 'Delivered' : o.stage === 'walkin_completed' ? 'Walk-in Counter' : 'Picked Up'} ·{' '}
                       <span className="tnum">{formatMoney(o.stage === 'walkin_completed' ? o.amount : o.cashCollected || 0)}</span>
                     </small>
                     <small>

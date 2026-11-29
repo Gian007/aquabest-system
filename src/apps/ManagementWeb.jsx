@@ -3,7 +3,7 @@ import {
   FiHome, FiMonitor, FiClipboard, FiMenu, FiDroplet, FiTruck,
   FiPackage, FiCreditCard, FiBarChart2, FiUsers, FiPlus, FiMinus, FiArrowRight,
   FiCheckCircle, FiClock, FiX, FiAlertTriangle, FiActivity,
-  FiEdit3, FiSave, FiLogOut
+  FiEdit3, FiSave, FiLogOut, FiBell
 } from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
 import logo from '../assets/AquaBest logo.png';
@@ -15,9 +15,12 @@ import {
   INITIAL_ORDERS,
   INITIAL_STOCK,
   formatMoney,
+  formatOrderTitle,
+  formatShortTimestamp,
   orderSummary,
   resolveProduct
 } from '../data/managerDemo.js';
+import { useSmartScrollNav } from '../hooks/useSmartScrollNav.js';
 import ManagementHeaderActions from './ManagementHeaderActions.jsx';
 import ManagementNotifications from './ManagementNotifications.jsx';
 import { managementDataAdapter, loadDemoWorkspace } from '../services/managementDataAdapter.js';
@@ -145,6 +148,8 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
   const [backendStatus, setBackendStatus] = useState(isDemo ? 'demo' : 'checking');
   const [backendError, setBackendError] = useState('');
   const [savingSale, setSavingSale] = useState(false);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [readNoticeIds, setReadNoticeIds] = useState([]);
 
   const setTrips = (updater) => {
     setTripsState((prev) => {
@@ -198,17 +203,30 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
     const onSync = () => syncFromBackend();
     window.addEventListener('focus', onSync);
     window.addEventListener('storage', onSync);
+    const pollId = !isDemo
+      ? setInterval(() => {
+          if (document.visibilityState === 'visible') syncFromBackend();
+        }, 5000)
+      : null;
     return () => {
       window.removeEventListener('focus', onSync);
       window.removeEventListener('storage', onSync);
+      if (pollId) clearInterval(pollId);
     };
   }, [isDemo]);
+
+  useEffect(() => {
+    if (!notification) return undefined;
+    const timer = setTimeout(() => setNotification(''), 5200);
+    return () => clearTimeout(timer);
+  }, [notification]);
 
   const go = (p) => {
     setPage(p);
     setSelected(null);
     setStockOpen(false);
     setAssetOpen(false);
+    setNotifOpen(false);
     window.scrollTo(0, 0);
   };
   const logout = () => {
@@ -409,9 +427,63 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
   };
 
   const filtered = orders.filter((o) => filter === 'All' || (filter === 'Unpaid' ? o.paymentStatus !== 'Paid' && o.status !== 'Cancelled' : o.status === filter));
-  const unreadAlertsCount =
-    orders.filter((o) => o.source === 'Online' && o.status === 'Pending Confirmation').length +
-    stock.filter((s) => s.quantity < s.minimum).length;
+
+  const popupNotices = useMemo(() => {
+    const list = [];
+    orders
+      .filter((o) => o.source === 'Online' && o.status === 'Pending Confirmation')
+      .forEach((o) => {
+        list.push({
+          id: 'pending-' + o.id,
+          title: 'Online order pending confirmation',
+          description: `${formatOrderTitle(o.customer, o.id)}${o.gallonLabel ? ` · ${o.gallonLabel}` : ''}`,
+          target: 'orders',
+          icon: FiClipboard,
+          read: readNoticeIds.includes('pending-' + o.id)
+        });
+      });
+    orders
+      .filter((o) => o.paymentStatus === 'Pending Verification' && o.status !== 'Cancelled')
+      .forEach((o) => {
+        list.push({
+          id: 'pay-' + o.id,
+          title: `${o.paymentMethod || 'Digital'} payment to verify`,
+          description: `${formatOrderTitle(o.customer, o.id)} · ${formatMoney(o.amount)}`,
+          target: isOwner ? 'approvals' : 'payments',
+          icon: FiCreditCard,
+          read: readNoticeIds.includes('pay-' + o.id)
+        });
+      });
+    orders
+      .filter((o) => o.status === 'Ready' && o.service !== 'Walk-in')
+      .forEach((o) => {
+        list.push({
+          id: 'ready-' + o.id,
+          title: 'Order ready for dispatch',
+          description: `${formatOrderTitle(o.customer, o.id)}${o.gallonLabel ? ` · ${o.gallonLabel}` : ''}`,
+          target: 'queue',
+          icon: FiTruck,
+          read: readNoticeIds.includes('ready-' + o.id)
+        });
+      });
+    stock
+      .filter((s) => s.quantity < s.minimum)
+      .forEach((s) => {
+        const prod = resolveProduct(s.id);
+        list.push({
+          id: 'stock-' + s.id,
+          title: 'Low container stock',
+          description: `${prod ? prod.label : s.id} · ${s.quantity} left (min ${s.minimum})`,
+          target: 'inventory',
+          icon: FiPackage,
+          read: readNoticeIds.includes('stock-' + s.id)
+        });
+      });
+    return list;
+  }, [orders, stock, readNoticeIds, isOwner]);
+
+  const unreadAlertsCount = popupNotices.filter((n) => !n.read).length;
+  const bottomNavVisible = useSmartScrollNav(Boolean(current || stockOpen || assetOpen || notifOpen), page);
 
   return (
     <div className="mgmt">
@@ -421,7 +493,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             <img src={logo} alt="AquaBest" />
             <span className="mgmt-brand-label">
               <small>Milan Residenze Station</small>
-              <strong style={{ fontSize: 12, color: '#1b2f63' }}>{isOwner ? 'Super Admin Workspace' : 'Manager Workspace'}</strong>
+              <strong style={{ fontSize: 12, color: '#1b2f63' }}>{isOwner ? 'Super Admin' : 'Manager'}</strong>
             </span>
           </button>
           <div className="mgmt-header-end">
@@ -429,7 +501,14 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               name={isOwner ? 'Super Admin' : 'Manager'}
               roleLabel={isOwner ? 'Super Admin' : 'Manager'}
               unreadCount={unreadAlertsCount}
-              onNotifications={() => go('notifications')}
+              notices={popupNotices}
+              popupOpen={notifOpen}
+              onTogglePopup={() => setNotifOpen((v) => !v)}
+              onClosePopup={() => setNotifOpen(false)}
+              onNavigate={go}
+              onMarkRead={(id) => setReadNoticeIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
+              onMarkAllRead={() => setReadNoticeIds((prev) => [...new Set([...prev, ...popupNotices.map((n) => n.id)])])}
+              onOpenAll={() => go('notifications')}
             />
             <button type="button" className="mgmt-header-logout" onClick={logout} aria-label="Log out of business workspace" title="Log out of business workspace">
               <FiLogOut aria-hidden="true" />
@@ -481,32 +560,10 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
         </aside>
 
         <main className="mgmt-main">
-          {isDemo ? (
-            <div className="mgmt-demo-bar" role="status" aria-label="Demo Mode Indicator">
-              <div className="mgmt-demo-bar-left">
-                <span className="mgmt-demo-pill">DEMO MODE</span>
-                <span className="mgmt-demo-caption">Milan Residenze · Sep–Nov 2026</span>
-              </div>
-              <span className="mgmt-sub" style={{ margin: 0 }}>Browser-local persistence</span>
-            </div>
-          ) : backendStatus === 'offline' ? (
+          {!isDemo && backendStatus === 'offline' && (
             <div className="mgmt-notice" role="status">
-              Local API Mode: SQLite backend offline ({backendError || 'http://127.0.0.1:8787'}). Start with <code>npm run dev:backend</code>.{' '}
+              <span>Reconnecting to AquaBest live server… {backendError ? `(${backendError})` : ''}</span>
               <button type="button" className="mgmt-link" onClick={syncFromBackend}>Retry</button>
-            </div>
-          ) : (
-            <div className="mgmt-demo-bar" role="status" aria-label="Local API Mode Indicator">
-              <div className="mgmt-demo-bar-left">
-                <span className="mgmt-demo-pill api">API MODE</span>
-                <span className="mgmt-demo-caption">SQLite Backend (127.0.0.1:8787)</span>
-              </div>
-            </div>
-          )}
-
-          {notification && (
-            <div className="mgmt-notice" role="status">
-              <span>{notification}</span>
-              <button type="button" className="mgmt-link" onClick={() => setNotification('')}>Dismiss</button>
             </div>
           )}
 
@@ -519,6 +576,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               trips={trips}
               isOwner={isOwner}
               onOpenOrder={openOrder}
+              onChangeOrder={changeOrder}
               onFinishManagerRefill={finishManagerRefill}
               onClaimManagerRefill={claimManagerRefill}
               onAcknowledgeRemittance={handleAcknowledgeRemittance}
@@ -695,13 +753,17 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               {filtered.slice(0, 60).map((o) => (
                 <article className="mgmt-card mgmt-order" key={o.id}>
                   <div className="mgmt-order-head">
-                    <strong>
-                      {o.id} · {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
                     <Pill>{o.status}</Pill>
                   </div>
-                  <p>{o.source} · {o.service} · {o.date}</p>
+                  {o.gallonLabel && (
+                    <div className="gallon-tag-row">
+                      <span className="gallon-tag">{o.gallonLabel}</span>
+                    </div>
+                  )}
+                  <p>{o.source} · {o.service} · {formatShortTimestamp(o.created_at || o.createdAt || o.date)}</p>
                   <p>{orderSummary(o.items)}</p>
                   <div className="mgmt-order-actions">
                     <strong className="tnum">{formatMoney(o.amount)} <span className="mgmt-sub">({o.paymentStatus} · {o.paymentMethod || 'Cash'})</span></strong>
@@ -746,12 +808,16 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               {lentAssets.map((a) => (
                 <article className="mgmt-card mgmt-order" key={a.id}>
                   <div className="mgmt-order-head">
-                    <strong>
+                    <strong className="ab-order-title" title={`${a.assetType} · ${a.customer}`}>
                       {a.assetType} · {a.customer}
-                      {a.gallonLabel && <span className="gallon-tag">{a.gallonLabel}</span>}
                     </strong>
                     <Pill>{a.status}</Pill>
                   </div>
+                  {a.gallonLabel && (
+                    <div className="gallon-tag-row">
+                      <span className="gallon-tag">{a.gallonLabel}</span>
+                    </div>
+                  )}
                   <p>{a.model} · Qty: <strong className="tnum">{a.quantity}</strong> · Updated {a.updatedAt || 'Today'}</p>
                   {a.notes && <p className="mgmt-sub">{a.notes}</p>}
                   <div className="mgmt-order-actions" style={{ marginTop: 8 }}>
@@ -817,12 +883,16 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               {orders.slice(0, 50).map((o) => (
                 <div className="mgmt-card mgmt-order" key={o.id}>
                   <div className="mgmt-order-head">
-                    <strong>
-                      {o.id} · {o.customer}
-                      {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                      {formatOrderTitle(o.customer, o.id)}
                     </strong>
                     <Pill>{o.paymentStatus}</Pill>
                   </div>
+                  {o.gallonLabel && (
+                    <div className="gallon-tag-row">
+                      <span className="gallon-tag">{o.gallonLabel}</span>
+                    </div>
+                  )}
                   <p className="tnum">{o.source} · {o.paymentMethod || 'Cash'} · {formatMoney(o.amount)}</p>
                   {o.paymentStatus !== 'Paid' && o.status !== 'Cancelled' && (
                     <button type="button" className="mgmt-btn secondary" onClick={() => openOrder(o)}>Review Payment <FiCreditCard /></button>
@@ -871,7 +941,20 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
         </main>
       </div>
 
-      <nav className="mgmt-bottom" aria-label="Primary management navigation">
+      {notification && (
+        <aside className="ab-toast-popup" role="status" aria-live="polite">
+          <span className="ab-toast-icon" aria-hidden="true"><FiBell size={16} /></span>
+          <div className="ab-toast-body">
+            <strong>AquaBest Update</strong>
+            <p>{notification}</p>
+          </div>
+          <button type="button" className="ab-toast-close" aria-label="Dismiss notification" onClick={() => setNotification('')}>
+            <FiX size={16} />
+          </button>
+        </aside>
+      )}
+
+      <nav className={'mgmt-bottom' + (bottomNavVisible ? '' : ' is-hidden')} aria-label="Primary management navigation">
         {(isOwner
           ? [['dashboard', 'Home', FiHome], ['reports', 'Reports', FiBarChart2], ['employees', 'Employees', FiUsers], ['more', 'More', FiMenu]]
           : [['dashboard', 'Home', FiHome], ['pos', 'POS', FiMonitor], ['queue', 'Queue', FiClipboard], ['more', 'More', FiMenu]]
@@ -892,7 +975,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
         <div className="mgmt-drawer" role="presentation" onClick={() => { setSelected(null); setStockOpen(false); setAssetOpen(false); }}>
           <div className="mgmt-sheet" role="dialog" aria-modal="true" aria-label={stockOpen ? 'Stock movement' : assetOpen ? 'Assign lent asset' : 'Order details'} onClick={(e) => e.stopPropagation()}>
             <div className="mgmt-sheet-head">
-              <h2>{stockOpen ? 'Record Stock Movement' : assetOpen ? 'Assign Lent Gallon / Dispenser' : `${current?.id} · ${current?.customer}`}</h2>
+              <h2>{stockOpen ? 'Record Stock Movement' : assetOpen ? 'Assign Lent Gallon / Dispenser' : formatOrderTitle(current?.customer, current?.id)}</h2>
               <button type="button" className="mgmt-icobtn" aria-label="Close" onClick={() => { setSelected(null); setStockOpen(false); setAssetOpen(false); }}><FiX /></button>
             </div>
             {stockOpen ? (

@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {FiBarChart2,FiUsers,FiCreditCard,FiSettings,FiShield,FiSave,FiClock,FiCheckCircle,FiActivity,FiPackage,FiTruck,FiClipboard,FiAlertTriangle,FiDroplet,FiChevronRight,FiChevronDown,FiChevronUp,FiTrendingUp,FiInfo,FiSliders,FiArrowUp,FiArrowDown,FiRotateCcw,FiLayout,FiCheckSquare,FiGrid} from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
-import {formatMoney} from '../data/managerDemo.js';
+import {formatMoney,formatOrderTitle,formatShortTimestamp} from '../data/managerDemo.js';
 import {getTodayLocalDate} from '../utils/reportDateUtils.js';
 import {buildOwnerDashboardData} from '../utils/buildOwnerDashboardData.js';
 import {
@@ -52,7 +52,7 @@ export default function OwnerOperations({
  isDemoMode=true,
  onResetDemoData
 }){
- const [settings,setSettings]=useState({deliveryFee:'0',lowStock:'15',hours:'7:00 AM – 7:00 PM (Mon–Sun · Demo)'});
+ const [settings,setSettings]=useState({deliveryFee:'0',lowStock:'15',hours:'7:00 AM – 7:00 PM (Mon–Sun)'});
  const [draft,setDraft]=useState(settings);
  const [audit,setAudit]=useState([]);
  const [verification,setVerification]=useState([]);
@@ -82,7 +82,7 @@ export default function OwnerOperations({
   return()=>{window.removeEventListener('focus',refresh);window.removeEventListener('storage',refresh);};
  },[]);
 
- const record=description=>{setAudit(old=>[{id:Date.now()+'-'+old.length,description,time:today()},...old]);onMessage(description+(isDemoMode?' (demo only)':''))};
+ const record=description=>{setAudit(old=>[{id:Date.now()+'-'+old.length,description,time:today()},...old]);onMessage(description)};
 
  const openCustomizeDashboard=()=>{
   setDraftDashSettings(dashSettings);
@@ -181,7 +181,12 @@ export default function OwnerOperations({
  const remittance=trips.reduce((n,t)=>n+(t.remittance==='Awaiting Remittance'?t.collectedCash||0:0),0);
  const pendingElectronic=trips.filter(t=>t.paymentStatus==='Pending Verification'&&!verification.includes(t.id));
  const activity=orders.length+trips.length;
- const operationalQueue=staffOrders.length?staffOrders:orders.map(o=>({...o,stage:({'Pending Confirmation':'collection',Confirmed:'pending',Preparing:'pending',Ready:'ready','Out for Delivery':'out',Delivered:'delivered',Completed:'picked',Cancelled:'failed'})[o.status]||'pending'}));
+ const operationalQueue=(isDemoMode&&staffOrders.length)?staffOrders:orders.filter(o=>o.source!=='Walk-in'&&o.service!=='Walk-in').map(o=>{
+  const isCollect=o.service==='Collect & Return (Same Bottles)';
+  const isPickup=o.service==='Drop-off for Later Pickup'||o.service==='Pickup';
+  const stage=o.status==='Pending Confirmation'?'waiting':o.status==='Confirmed'?(isCollect?'collection':'pending'):o.status==='Preparing'?'refilling':o.status==='Ready'?(isPickup?'pickup':'ready'):o.status==='Out for Delivery'?'out':o.status==='Delivered'?'delivered':o.status==='Completed'?'picked':o.status==='Cancelled'?'failed':'pending';
+  return {...o,stage};
+ });
  const pendingCollection=operationalQueue.filter(o=>o.stage==='collection').length;
  const pendingRefill=operationalQueue.filter(o=>o.stage==='pending').length;
  const readyDelivery=operationalQueue.filter(o=>o.stage==='ready').length;
@@ -206,7 +211,7 @@ export default function OwnerOperations({
  const activeRangeLabel=formatDateRangeDisplay(dateSelection);
  const opResult=dashboardData.financials.recordedOperatingResult;
  const opResultSign=opResult>0?'positive':opResult<0?'negative':'neutral';
- const demo=<p className="mgmt-demo">{isDemoMode?'Static Demo Mode · Synthetic demonstration data (September–November 2026). Browser-local changes are not synchronized across devices and do not represent live transactions.':'Local API Mode · Connected to temporary SQLite backend for local integration testing and backend handoff.'}</p>;
+ const demo=null;
 
  const jumpToLatestDate=()=>{
   if(!latestOrderDate)return;
@@ -525,8 +530,8 @@ export default function OwnerOperations({
      {dashboardData.activity.length>0?dashboardData.activity.slice(0,5).map(item=>(
       <button key={item.id} type="button" className="owner-tx-row" onClick={()=>item.order&&onOpenOrder?onOpenOrder(item.order):go('orders')}>
        <div className="owner-tx-info">
-        <strong>{item.type} · {item.ref}</strong>
-        <small>{item.detail} • {item.date||'Unspecified'}</small>
+        <strong className="ab-order-title">{item.order ? formatOrderTitle(item.order.customer, item.order.id) : `${item.type} · ${item.ref}`}</strong>
+        <small>{item.detail} · {formatShortTimestamp(item.order?.created_at || item.date)}</small>
         <div className="owner-tx-badges">
          <span className={`mgmt-pill ${item.status==='Completed'||item.status==='Delivered'||item.status==='IN'?'ok':item.status==='Pending Confirmation'?'warn':''}`}>{item.status}</span>
          {item.paymentStatus&&<span className={`mgmt-pill ${item.paymentStatus==='Paid'?'ok':'warn'}`}>{item.paymentStatus}</span>}
@@ -739,10 +744,9 @@ export default function OwnerOperations({
   <Title eyebrow="Payment review" title="Payment Verification" description="Check submitted GCash/bank references and cash received from drivers."/>
   <div className="mgmt-notice">A reference number alone does not prove payment. Check the actual AquaBest account or physically count cash before acknowledging any transaction.</div>
   <div className="mgmt-section-title"><h2>GCash & Bank Transfers</h2></div>
-  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title">{t.orderId} · {t.customer}</strong><p className="mgmt-sub">{t.paymentMethod} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for order '+t.orderId)}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending electronic payment proofs</strong><p>When a driver records a GCash or bank reference, it appears here for manual verification.</p></div>}</div>
+  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.customer,t.orderId)}</strong><p className="mgmt-sub">{t.paymentMethod} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for '+formatOrderTitle(t.customer,t.orderId))}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending electronic payment proofs</strong><p>Submitted GCash or bank references appear here for verification.</p></div>}</div>
   <div className="mgmt-section-title"><h2>Cash Collected by Drivers</h2></div>
-  <div className="mgmt-card">{trips.filter(t=>t.remittance==='Awaiting Remittance').length?trips.filter(t=>t.remittance==='Awaiting Remittance').map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title">{t.orderId} · {t.driver}</strong><p className="mgmt-sub">{formatMoney(t.collectedCash||0)} collected · Pending handover</p></div><button className="mgmt-btn secondary" disabled={approvals.includes(t.id)} onClick={()=>{setApprovals(old=>[...old,t.id]);record('Reviewed pending cash remittance for order '+t.orderId)}}>{approvals.includes(t.id)?'Reviewed':'Mark Reviewed'}</button></div>):<div className="owner-empty"><PesoIcon size={22}/><strong>No cash awaiting remittance</strong><p>Driver COD collections will be listed here when pending handover.</p></div>}</div>
-  <div className="mgmt-notice">Mark Reviewed is a demo checklist only. It does not simulate bank or GCash verification or alter authoritative ledgers.</div>{demo}
+  <div className="mgmt-card">{trips.filter(t=>t.remittance==='Awaiting Remittance').length?trips.filter(t=>t.remittance==='Awaiting Remittance').map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.driver,t.orderId)}</strong><p className="mgmt-sub">{formatMoney(t.collectedCash||0)} collected · Pending handover</p></div><button className="mgmt-btn secondary" disabled={approvals.includes(t.id)} onClick={()=>{setApprovals(old=>[...old,t.id]);record('Reviewed pending cash remittance for '+formatOrderTitle(t.driver,t.orderId))}}>{approvals.includes(t.id)?'Reviewed':'Mark Reviewed'}</button></div>):<div className="owner-empty"><PesoIcon size={22}/><strong>No cash awaiting remittance</strong><p>Driver COD collections will be listed here when pending handover.</p></div>}</div>{demo}
  </>}
  {page==='products'&&<ProductCatalog onEvent={record}/>}
  {page==='settings'&&<>
@@ -773,14 +777,13 @@ export default function OwnerOperations({
    </div>
   )}
 
-  <div className="mgmt-card" style={{marginTop:14}}><strong>Store Operating Rules</strong><div className="mgmt-formgrid">{[['deliveryFee','Delivery fee (₱)'],['lowStock','Low-stock threshold'],['hours','Operating hours']].map(([key,l])=><div className="mgmt-field" key={key}><label>{l}</label><input value={draft[key]} onChange={e=>setDraft(old=>({...old,[key]:e.target.value}))}/></div>)}</div><div className="owner-actions"><button className="mgmt-btn" onClick={()=>{setSettings({...draft});record('Updated business operating settings')}}><FiSave/> Save Settings</button><button className="mgmt-btn secondary" onClick={()=>go('products')}>Manage Products & Prices</button></div><p className="mgmt-sub">Saved demo delivery fee: {settings.deliveryFee}</p></div>{demo}
+  <div className="mgmt-card" style={{marginTop:14}}><strong>Store Operating Rules</strong><div className="mgmt-formgrid">{[['deliveryFee','Delivery fee (₱)'],['lowStock','Low-stock threshold'],['hours','Operating hours']].map(([key,l])=><div className="mgmt-field" key={key}><label>{l}</label><input value={draft[key]} onChange={e=>setDraft(old=>({...old,[key]:e.target.value}))}/></div>)}</div><div className="owner-actions"><button className="mgmt-btn" onClick={()=>{setSettings({...draft});record('Updated business operating settings')}}><FiSave/> Save Settings</button><button className="mgmt-btn secondary" onClick={()=>go('products')}>Manage Products & Prices</button></div><p className="mgmt-sub">Default delivery fee: {formatMoney(settings.deliveryFee)}</p></div>{demo}
  </>}
  {page==='audit'&&<>
   <Title eyebrow="Change history" title="Audit & Activity Logs" description="Who changed employee, product, payment or business settings, and when."/>
-  <div className="mgmt-stats"><Stat title="Owner Actions" value={audit.length} Icon={FiShield}/><Stat title="Sample Operations" value={activity} Icon={FiActivity}/></div>
+  <div className="mgmt-stats"><Stat title="Owner Actions" value={audit.length} Icon={FiShield}/><Stat title="Total Operations" value={activity} Icon={FiActivity}/></div>
   <div className="mgmt-controls">{['All','Employees','Products','Expenses','Payments','Settings'].map(f=><button key={f} className={auditFilter===f?'active':''} onClick={()=>setAuditFilter(f)}>{f}</button>)}</div>
-  <div className="mgmt-card">{audit.filter(e=>auditFilter==='All'||(auditFilter==='Employees'?/employee|profile|account|role/i.test(e.description):auditFilter==='Products'?/product/i.test(e.description):auditFilter==='Expenses'?/expense/i.test(e.description):auditFilter==='Payments'?/payment|remittance/i.test(e.description):/setting/i.test(e.description))).length?audit.filter(e=>auditFilter==='All'||(auditFilter==='Employees'?/employee|profile|account|role/i.test(e.description):auditFilter==='Products'?/product/i.test(e.description):auditFilter==='Expenses'?/expense/i.test(e.description):auditFilter==='Payments'?/payment|remittance/i.test(e.description):/setting/i.test(e.description))).map(e=><div className="mgmt-row" key={e.id}><div><strong className="mgmt-row-title">{e.description}</strong><p className="mgmt-sub">{e.time} · Demo Super Admin</p></div><FiCheckCircle color="#244ea3"/></div>):<div className="owner-empty"><FiShield size={22}/><strong>No changes found</strong><p>Try adding a product, updating an employee or recording an expense to generate demo audit activity.</p></div>}</div>
-  <div className="mgmt-notice">For production, audit entries must be written server-side with employee identity and before/after values. Browser demo history is not tamper-proof.</div>{demo}
+  <div className="mgmt-card">{audit.filter(e=>auditFilter==='All'||(auditFilter==='Employees'?/employee|profile|account|role/i.test(e.description):auditFilter==='Products'?/product/i.test(e.description):auditFilter==='Expenses'?/expense/i.test(e.description):auditFilter==='Payments'?/payment|remittance/i.test(e.description):/setting/i.test(e.description))).length?audit.filter(e=>auditFilter==='All'||(auditFilter==='Employees'?/employee|profile|account|role/i.test(e.description):auditFilter==='Products'?/product/i.test(e.description):auditFilter==='Expenses'?/expense/i.test(e.description):auditFilter==='Payments'?/payment|remittance/i.test(e.description):/setting/i.test(e.description))).map(e=><div className="mgmt-row" key={e.id}><div><strong className="mgmt-row-title">{e.description}</strong><p className="mgmt-sub">{e.time} · Super Admin</p></div><FiCheckCircle color="#244ea3"/></div>):<div className="owner-empty"><FiShield size={22}/><strong>No changes recorded yet</strong><p>Updates to employees, products, payments, or settings appear here automatically.</p></div>}</div>{demo}
  </>}
  {page==='more'&&<>
   <Title eyebrow="Owner access" title="All Modules" description="Operational views and business administration."/>

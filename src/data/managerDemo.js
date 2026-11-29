@@ -264,6 +264,41 @@ export const INITIAL_LENT_ASSETS = [
 export const formatMoney = amount =>
   '₱' + Number(amount || 0).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 
+// Clean concise business title: "FirstName - 5003" (prevents multi-line wrapping & duplicates)
+export function formatOrderTitle(customer, orderId) {
+  const rawName = String(customer || 'Walk-in').trim();
+  let shortName;
+  if (/^ayala\b/i.test(rawName)) {
+    const parts = rawName.split(/—|-/).map((s) => s.trim()).filter(Boolean);
+    shortName = parts.length > 1 ? `Ayala ${parts[1].split(/\s+/)[0]}` : 'Ayala';
+  } else if (/^walk-?in/i.test(rawName)) {
+    shortName = 'Walk-in';
+  } else {
+    shortName = rawName.split(/\s+/)[0] || 'Customer';
+  }
+  const cleanId = String(orderId || '').replace(/^AB-/i, '').replace(/^DEMO-/i, '').trim();
+  return cleanId ? `${shortName} - ${cleanId}` : shortName;
+}
+
+// Human-friendly timestamp (never displays raw ISO strings like 2026-11-29T09:25:00+08:00)
+export function formatShortTimestamp(value) {
+  if (!value) return '—';
+  const str = String(value).trim();
+  if (/^\d{1,2}:\d{2}\s*(AM|PM)$/i.test(str)) return str;
+  const parsed = Date.parse(str);
+  if (!Number.isFinite(parsed)) return str;
+  const d = new Date(parsed);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+    return d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+  }
+  return d.toLocaleString('en-PH', {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  });
+}
+
 export const orderSummary = items =>
   (items || [])
     .map(({ sizeId, quantity }) => {

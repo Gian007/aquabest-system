@@ -11,9 +11,10 @@ import StaffPOS, { initialStaffSale } from './StaffPOS.jsx';
 import StaffTripWorkspace from './StaffTripWorkspace.jsx';
 import { saveLocalProof, getLocalProof } from './staffProofStorage.js';
 import { bottleOptions, getUnitPrice } from './Component_Customer/orderData.js';
-import { AQUABEST_PRODUCTS, formatMoney, resolveProduct } from '../data/managerDemo.js';
+import { AQUABEST_PRODUCTS, formatMoney, formatOrderTitle, formatShortTimestamp, resolveProduct } from '../data/managerDemo.js';
 import { STAFF_DEMO_KEYS, loadStaffDemo, saveStaffDemo } from '../services/staffDemoAdapter.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
+import { useSmartScrollNav } from '../hooks/useSmartScrollNav.js';
 import './managementWeb.css';
 import './staffOperations.css';
 
@@ -115,10 +116,18 @@ const activeType = (o) =>
 const activeTypeLabel = (o) =>
   activeType(o) === 'collection' ? 'Collect' : activeType(o) === 'refill' ? 'Refill' : activeType(o) === 'delivery' ? 'Delivery' : 'Pickup';
 const getOrderQuantity = (o) => (o.items?.length ? o.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0) : Number(o.quantity || 0));
-const badgeText = (o) =>
-  o.paymentStatus === 'Paid'
-    ? `Paid · ${o.service === 'Pickup' ? 'Drop-off Pickup' : o.service === 'Walk-in' ? 'Walk-in' : o.address || 'Delivery'}`
-    : `${o.paymentMethod === 'GCash' ? 'GCash pending' : 'COD'} · ${o.service === 'Pickup' ? 'Drop-off Pickup' : o.address || 'Delivery'}`;
+const badgeText = (o) => {
+  const mode = o.service === 'Pickup' || o.service === 'Drop-off for Later Pickup' ? 'Pickup' : o.service === 'Walk-in' ? 'Walk-in' : 'Delivery';
+  const pay =
+    o.paymentStatus === 'Paid'
+      ? 'Paid'
+      : o.paymentMethod === 'GCash'
+        ? 'GCash'
+        : o.paymentMethod === 'Bank Transfer'
+          ? 'Bank'
+          : 'COD';
+  return `${pay} · ${mode}`;
+};
 
 // Verified Milan Residenze / Trees Residences / Ayala Fairview seed queue (NO Walk-in counter sales queued!)
 const seed = [
@@ -156,7 +165,8 @@ const localToday = () => new Date().toLocaleDateString('en-CA');
 
 export default function StaffOperations({ onLogout, staffSession }) {
   const currentStaffId = staffSession?.username || 'staff';
-  const [orders, setOrders] = useState(read);
+  const isApiMode = !managementDataAdapter.isDemo;
+  const [orders, setOrders] = useState(() => (isApiMode ? [] : read()));
   const [trips, setTrips] = useState(readTrips);
   const [online, setOnline] = useState(() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const [notifications, setNotifications] = useState(readNotifications);
@@ -199,19 +209,19 @@ export default function StaffOperations({ onLogout, staffSession }) {
   const touchStart = useRef(null);
 
   useEffect(() => {
-    if (!saveStaffDemo(STORE_KEY, orders)) setNotice('Browser storage is unavailable; changes may not persist.');
-  }, [orders]);
+    if (!isApiMode && !saveStaffDemo(STORE_KEY, orders)) setNotice('Browser storage is unavailable; changes may not persist.');
+  }, [orders, isApiMode]);
 
-  // In API Mode, hydrate Staff Queues directly from the live local SQLite database
+  // In API Mode, hydrate Staff Queues live from the central backend & poll every 5 seconds
   useEffect(() => {
-    if (managementDataAdapter.isDemo) return undefined;
+    if (!isApiMode) return undefined;
     const syncFromApi = async () => {
       try {
         const ws = await managementDataAdapter.loadWorkspace();
         if (!Array.isArray(ws?.orders)) return;
         setOrders((prev) => {
           const localById = new Map(prev.map((o) => [o.id, o]));
-          const mapped = ws.orders.map((o) => {
+          return ws.orders.map((o) => {
             const existing = localById.get(o.id);
             const isWalkIn = o.source === 'Walk-in' || o.service === 'Walk-in';
             const collectionRequired = o.service === 'Collect & Return (Same Bottles)';
@@ -223,13 +233,27 @@ export default function StaffOperations({ onLogout, staffSession }) {
             else if (o.status === 'Cancelled') stage = 'failed';
             else if (o.status === 'Out for Delivery') stage = 'out';
             else if (o.status === 'Ready') stage = isPickup ? 'pickup' : 'ready';
+            else if (o.status === 'Preparing') stage = 'refilling';
             else if (collectionRequired && ['Pending Confirmation', 'Confirmed'].includes(o.status)) stage = 'collection';
-            else if (o.status === 'Preparing' && existing?.stage === 'refilling') stage = 'refilling';
             else stage = 'pending';
 
-            const createdTime = o.created_at
-              ? new Date(o.created_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })
-              : (o.date || 'Today');
+            // Preserve in-progress local sub-stages while server status still matches
+            let resolvedStage = stage;
+            if (existing) {
+              if (stage === 'collection' && ['collectionClaimed', 'collectionTransit'].includes(existing.stage)) {
+                resolvedStage = existing.stage;
+              } else if (stage === 'ready' && existing.stage === 'delivery') {
+                resolvedStage = existing.stage;
+              }
+            }
+
+            const assignedStaff = o.assigned && !['Unassigned', 'Station Counter'].includes(o.assigned) ? o.assigned : null;
+            const resolvedClaimedBy =
+              resolvedStage === 'refilling' || resolvedStage === 'out'
+                ? (existing?.claimedBy || (assignedStaff === currentStaffId ? currentStaffId : assignedStaff))
+                : ['collectionClaimed', 'collectionTransit', 'delivery'].includes(resolvedStage)
+                  ? (existing?.claimedBy || currentStaffId)
+                  : null;
 
             return {
               ...(existing || {}),
@@ -248,14 +272,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
               paymentStatus: o.paymentStatus || 'Unpaid',
               reference: o.reference || '',
               createdAtISO: o.created_at || `${o.date}T09:00:00+08:00`,
-              createdAt: createdTime,
-              stage: existing && ['collectionClaimed', 'collectionTransit', 'delivery', 'out', 'delivered', 'picked', 'walkin_completed'].includes(existing.stage)
-                ? existing.stage
-                : stage,
-              claimedBy: existing?.claimedBy ?? null
+              createdAt: formatShortTimestamp(o.created_at || o.date),
+              stage: resolvedStage,
+              claimedBy: resolvedClaimedBy
             };
           });
-          return mapped;
         });
       } catch {
         // Keep current queue if backend temporarily unreachable
@@ -263,8 +284,14 @@ export default function StaffOperations({ onLogout, staffSession }) {
     };
     syncFromApi();
     window.addEventListener('focus', syncFromApi);
-    return () => window.removeEventListener('focus', syncFromApi);
-  }, []);
+    const pollId = setInterval(() => {
+      if (document.visibilityState === 'visible') syncFromApi();
+    }, 5000);
+    return () => {
+      window.removeEventListener('focus', syncFromApi);
+      clearInterval(pollId);
+    };
+  }, [isApiMode, currentStaffId]);
   useEffect(() => {
     if (!saveStaffDemo(TRIPS_KEY, trips)) setNotice('Trip history could not be saved in this browser.');
   }, [trips]);
@@ -515,6 +542,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
     const valid = collection.filter((o) => selectedCollection.includes(o.id)).map((o) => o.id);
     if (!valid.length) return;
     update(valid, { stage: 'collectionClaimed', claimedBy: currentStaffId, collectedBy: currentStaffId, collectionClaimedAt: now() }, `${valid.length} collection task(s) added to My Tasks.`);
+    if (isApiMode) {
+      valid.forEach((oid) => managementDataAdapter.updateOrder(oid, { status: 'Confirmed', assigned: currentStaffId }).catch(() => {}));
+    }
     setSelectedCollection([]);
   };
 
@@ -540,12 +570,20 @@ export default function StaffOperations({ onLogout, staffSession }) {
       return;
     } else {
       update([o.id], { stage: 'pending', claimedBy: null, receivedAtStation: now(), stationReceivedQty: qtyVal, containerCondition: collectionCondition }, 'Customer-owned containers received at station. Moved to Refill Queue.');
+      if (isApiMode) {
+        managementDataAdapter.updateOrder(o.id, { status: 'Preparing', assigned: 'Unassigned' }).catch(() => {});
+      }
     }
     setCollectionForm(null);
     setCollectionError('');
   };
 
-  const claimRefill = (id) => update([id], { stage: 'refilling', claimedBy: currentStaffId, refillClaimedAt: now() }, 'Refill task added to My Tasks.');
+  const claimRefill = (id) => {
+    update([id], { stage: 'refilling', claimedBy: currentStaffId, refillClaimedAt: now() }, 'Refill task added to My Tasks.');
+    if (isApiMode) {
+      managementDataAdapter.updateOrder(id, { status: 'Preparing', assigned: currentStaffId }).catch(() => {});
+    }
+  };
   const completeRefill = (id) => {
     const o = orders.find((v) => v.id === id);
     if (!o) return;
@@ -554,7 +592,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
       { stage: o.service === 'Pickup' ? 'pickup' : 'ready', claimedBy: null, refilledBy: currentStaffId, refillCompletedAt: now(), refillCompletedAtISO: new Date().toISOString() },
       `Refill completed. Order moved to ${o.service === 'Pickup' ? 'Pickup' : 'Delivery'} queue.`
     );
-    if (!managementDataAdapter.isDemo) {
+    if (isApiMode) {
       managementDataAdapter.updateOrder(id, { status: 'Ready', assigned: currentStaffId }).catch(() => {});
     }
   };
@@ -562,6 +600,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
     const valid = ready.filter((o) => selected.includes(o.id)).map((o) => o.id);
     if (!valid.length) return;
     update(valid, { stage: 'delivery', claimedBy: currentStaffId, deliveryClaimedAt: now() }, `${valid.length} delivery order(s) added to My Tasks.`);
+    if (isApiMode) {
+      valid.forEach((oid) => managementDataAdapter.updateOrder(oid, { status: 'Ready', assigned: currentStaffId }).catch(() => {}));
+    }
     show('tasks');
   };
   const completePickup = (id) => {
@@ -797,6 +838,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
     setAdvancedOpen(false);
   };
 
+  const bottomNavVisible = useSmartScrollNav(
+    Boolean(detailOrder || collectionForm || advancedOpen || notificationOpen || proofPreview || selected.length || selectedCollection.length),
+    page
+  );
+
   return (
     <div className={'staffapp' + (page === 'pos' ? ' staffapp-pos-page' : '')}>
       <header className="mgmt-header staffapp-shared-header">
@@ -899,7 +945,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
                         <div className={'staffapp-pinned-task staffapp-pinned-task-' + activeType(nextActive)}>
                           <div>
                             <div className="staffapp-pinned-heading">
-                              <strong>{nextActive.id} · {nextActive.customer}</strong>
+                              <strong className="ab-order-title" title={`${nextActive.id} · ${nextActive.customer}`}>{formatOrderTitle(nextActive.customer, nextActive.id)}</strong>
                               <span className={'staffapp-next-type staffapp-next-type-' + activeType(nextActive)}>{activeTypeLabel(nextActive)}</span>
                             </div>
                             <small>{orderItems(nextActive)}</small>
@@ -978,12 +1024,16 @@ export default function StaffOperations({ onLogout, staffSession }) {
                           <div className={'staffapp-next-row staffapp-next-row-' + categoryOf(o)} key={o.id}>
                             <div className="staffapp-next-details">
                               <span className="staffapp-next-heading">
-                                <strong>{o.id} · {o.customer}</strong>
-                                {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                                <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>{formatOrderTitle(o.customer, o.id)}</strong>
                                 <span className={'staffapp-next-type staffapp-next-type-' + categoryOf(o)}>
                                   {o.stage === 'collection' ? 'Collect' : o.stage === 'pending' ? 'Refill' : 'Delivery'}
                                 </span>
                               </span>
+                              {o.gallonLabel && (
+                                <div className="gallon-tag-row">
+                                  <span className="gallon-tag">{o.gallonLabel}</span>
+                                </div>
+                              )}
                               <small>{orderItems(o)} · {elapsed(o, clock).label}</small>
                             </div>
                             <button
@@ -1119,15 +1169,19 @@ export default function StaffOperations({ onLogout, staffSession }) {
                             }
                           />
                         )}
-                        <strong>{o.id} <span className="staffapp-id-divider">·</span> {o.customer}</strong>
-                        {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
+                        <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>{formatOrderTitle(o.customer, o.id)}</strong>
                       </div>
                       <span className="staffapp-payment-badge" title={badgeText(o)}>{badgeText(o)}</span>
                     </div>
+                    {o.gallonLabel && (
+                      <div className="gallon-tag-row">
+                        <span className="gallon-tag">{o.gallonLabel}</span>
+                      </div>
+                    )}
                     <div className="staffapp-compact-row staffapp-compact-meta">
                       <span>{orderItems(o)} · <b className="tnum">{formatMoney(o.amount)}</b></span>
                       <span className={elapsed(o, clock).mins > 15 && !['delivered', 'picked', 'walkin_completed'].includes(o.stage) ? 'staffapp-overdue' : ''}>
-                        {o.createdAt || '—'} · {elapsed(o, clock).label}
+                        {formatShortTimestamp(o.createdAtISO || o.createdAt)} · {elapsed(o, clock).label}
                       </span>
                     </div>
                     <div className="staffapp-compact-row staffapp-compact-actions">
@@ -1336,7 +1390,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
         )}
       </main>
 
-      <nav className="staffapp-bottom" aria-label="Staff navigation">
+      <nav className={'staffapp-bottom' + (bottomNavVisible ? '' : ' is-hidden')} aria-label="Staff navigation">
         {[['home', 'Home', FiHome], ['queue', 'Queues', FiDroplet], ['tasks', 'My Tasks', FiClipboard], ['pos', 'POS', FiShoppingCart], ['more', 'More', FiMenu]].map(([id, label, Icon]) => (
           <button type="button" key={id} className={page === id || (id === 'more' && ['settings', 'history', 'notifications'].includes(page)) ? 'active' : ''} onClick={() => show(id)}>
             <span className="staffapp-nav-icon">

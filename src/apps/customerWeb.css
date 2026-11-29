@@ -8,8 +8,9 @@ html { scroll-behavior: smooth; }
 body { margin: 0; background: #f8fbff; }
 button, a { -webkit-tap-highlight-color: transparent; }
 .customer-site { min-height: 100vh; }
-.customer-header { position: relative; z-index: 10; background: #fff; border-bottom: 1px solid #d9e2ec; }
-.customer-header .navbar { min-height: 78px; max-width: 1200px; margin: auto; }
+.customer-header { position: sticky; top: 0; z-index: 40; background: rgba(255, 255, 255, 0.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-bottom: 1px solid rgba(27, 47, 99, 0.09); box-shadow: 0 4px 18px rgba(15, 41, 92, 0.06); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease; }
+.customer-header.is-hidden { transform: translateY(calc(-100% - 4px)); box-shadow: none; }
+.customer-header .navbar { min-height: 68px; max-width: 1200px; margin: auto; }
 .customer-logo { display: block; height: 38px; max-width: 190px; width: auto; object-fit: contain; }
 .icon-button { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 44px; background: transparent; border: 0; border-radius: 10px; color: #10346a; }
 .icon-button:hover, .icon-button:focus-visible { background: #eaf1ff; }
@@ -18,8 +19,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
 .customer-menu a, .menu-disabled { padding: 11px 12px; text-decoration: none; border-radius: 9px; color: #1b2f63; font-size: 14px; }
 .customer-menu a:hover { background: #eaf1ff; }
 .menu-disabled { color: #8391a7; }
-.customer-main { max-width: 1150px; margin: 0 auto; padding-top: 40px; padding-bottom: 52px; }
-.hero-banner { position: relative; isolation: isolate; background: #102b72; border-radius: 20px; min-height: 225px; margin-top: 15px; }
+.customer-main { max-width: 1150px; margin: 0 auto; padding-top: 22px; padding-bottom: 52px; }
+.hero-banner { position: relative; isolation: isolate; background: linear-gradient(135deg, #0d2563 0%, #1648a8 58%, #0d94b8 100%); border-radius: 22px; min-height: 225px; margin-top: 8px; box-shadow: 0 14px 32px rgba(15, 41, 92, 0.2); overflow: visible; }
 .hero-content { position: relative; z-index: 2; padding: 30px 15px; width: 61%; }
 .hero-eyebrow { font-size: 9px; color: #d9e8ff; letter-spacing: 1px; font-weight: 700; margin-bottom: 13px; }
 .hero-content h1 { font-size: clamp(19px, 5vw, 28px); line-height: 1.18; font-weight: 750; color: #fff; max-width: 300px; margin-bottom: 20px; }

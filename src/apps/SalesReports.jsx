@@ -6,7 +6,7 @@ import {
   FiCheckCircle, FiChevronDown, FiChevronUp, FiInfo, FiDownload,
   FiTruck, FiAlertCircle
 } from 'react-icons/fi';
-import { formatMoney } from '../data/managerDemo.js';
+import { formatMoney, formatOrderTitle } from '../data/managerDemo.js';
 import { buildSalesReportData } from '../utils/buildSalesReportData.js';
 import { buildSalesChartData } from '../utils/buildSalesChartData.js';
 import {
@@ -1032,7 +1032,7 @@ export default function SalesReports({
                 filteredTransactions.map(o => (
                   <div key={o.id} className="sales-tx-row">
                     <div className="sales-tx-row-info">
-                      <strong>{o.id} · {o.customer || 'Walk-in'}</strong>
+                      <strong className="ab-order-title" title={`${o.id} · ${o.customer || 'Walk-in'}`}>{formatOrderTitle(o.customer || 'Walk-in', o.id)}</strong>
                       <small>
                         {o.source} • {o.service} • {formatDateLabel(o.date)}
                         {o.status === 'Cancelled' ? ' • CANCELLED' : ''}
@@ -1101,11 +1101,11 @@ export default function SalesReports({
         </div>
       )}
 
-      {/* 9. Financial Integrity Notice */}
+      {/* 9. Financial Summary Note */}
       <div className="sales-notice-card">
         <FiInfo />
         <div>
-          <strong>AquaBest Financial Integrity Notice:</strong> Report totals use the same period-filtered local records shown on this screen. Paid and Unpaid are recorded statuses, not server-verified payments. Production reporting requires persistent database timestamps, server-side payment validation, and synchronized expense records.
+          <strong>AquaBest Accounting Note:</strong> Totals reflect the selected period&apos;s synchronized station orders and recorded operating expenses.
         </div>
       </div>
     </div>

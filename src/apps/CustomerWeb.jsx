@@ -62,9 +62,9 @@ const readSavedOrders = () => {
       if (Array.isArray(parsed)) return parsed;
     }
   } catch {
-    // Fallback to sampleData
+    // Fallback to sampleData in demo mode
   }
-  return sampleData.orders;
+  return managementDataAdapter.isDemo ? sampleData.orders : [];
 };
 
 export default function CustomerWeb() {
@@ -139,9 +139,15 @@ export default function CustomerWeb() {
     syncStatuses();
     window.addEventListener('focus', syncStatuses);
     window.addEventListener('storage', syncStatuses);
+    const pollId = !managementDataAdapter.isDemo
+      ? setInterval(() => {
+          if (document.visibilityState === 'visible') syncStatuses();
+        }, 5000)
+      : null;
     return () => {
       window.removeEventListener('focus', syncStatuses);
       window.removeEventListener('storage', syncStatuses);
+      if (pollId) clearInterval(pollId);
     };
   }, [customer]);
 
@@ -280,12 +286,14 @@ export default function CustomerWeb() {
   }
 
   const isVerified = canCustomerPlaceOrder(customer);
+  const ongoingOrdersCount = orders.filter((o) => !['Completed', 'Cancelled'].includes(o.status)).length;
 
   return (
     <div id="home" className="customer-site">
       <NavBarCustomer
         customer={customer}
         page={page}
+        ongoingCount={ongoingOrdersCount}
         onHome={goHome}
         onOrder={() => startOrder()}
         onOrders={goOrders}

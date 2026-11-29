@@ -12,15 +12,15 @@ on:
   workflow_dispatch:
     inputs:
       data_mode:
-        description: 'App Data Mode (demo = works offline standalone, api = connects to live backend URL)'
+        description: 'App Data Mode (api = live centralized backend sync, demo = offline standalone)'
         required: true
-        default: 'demo'
+        default: 'api'
         type: choice
         options:
-          - demo
           - api
+          - demo
       api_base_url:
-        description: 'Backend API Base URL when data_mode=api (e.g. https://your-backend.onrender.com)'
+        description: 'Centralized Backend URL when data_mode=api (defaults to repo var AQUABEST_API_URL or live tunnel)'
         required: false
         default: ''
         type: string
@@ -50,8 +50,8 @@ jobs:
 
       - name: Build web assets & sync Capacitor Android
         env:
-          VITE_DATA_MODE: ${{ inputs.data_mode || 'demo' }}
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || '' }}
+          VITE_DATA_MODE: ${{ inputs.data_mode || 'api' }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AQUABEST_API_URL || 'https://fully-authorities-rug-pos.trycloudflare.com' }}
         run: |
           npm run build
           npx cap sync android

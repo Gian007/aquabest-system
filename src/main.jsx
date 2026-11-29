@@ -1,11 +1,11 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'bootstrap/dist/css/bootstrap.min.css';
-import './index.css';
 import CustomerWeb from './apps/CustomerWeb.jsx';
 import ManagementWeb from './apps/ManagementWeb.jsx';
 import StaffOperations from './apps/StaffOperations.jsx';
 import BusinessLogin from './apps/BusinessLogin.jsx';
+import './index.css';
 import { getDemoBusinessSession, loginDemoBusiness, logoutDemoBusiness } from './services/demoBusinessAuth.js';
 
 // Business roles share one sign-in. Legacy ?view=role URLs cannot grant a role.

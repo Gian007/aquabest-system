@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FiAlertCircle, FiArrowRight, FiCamera, FiCheckCircle, FiClipboard, FiDroplet, FiPackage, FiSearch, FiTruck, FiUsers, FiChevronDown, FiCheck, FiFilter, FiX } from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
-import { formatMoney, orderSummary } from '../data/managerDemo.js';
+import { formatMoney, formatOrderTitle, formatShortTimestamp, orderSummary } from '../data/managerDemo.js';
 import { STAFF_DEMO_KEYS } from '../services/staffDemoAdapter.js';
+import { managementDataAdapter } from '../services/managementDataAdapter.js';
 import { saveLocalProof } from './staffProofStorage.js';
 import './managerControl.css';
 import './staffOperations.css';
@@ -67,21 +68,35 @@ const group = (stage) =>
               ? 'Completed'
               : 'Issues';
 const isFinished = (o) => ['delivered', 'picked', 'walkin_completed'].includes(o.stage);
-const fromManager = (o) => ({
-  ...o,
-  sourceWorkspace: 'manager',
-  quantity: quantity(o),
-  stage: ({
-    'Pending Confirmation': 'waiting',
-    Confirmed: 'pending',
-    Preparing: 'refilling',
-    Ready: 'ready',
-    'Out for Delivery': 'out',
-    Delivered: 'delivered',
-    Completed: o.source === 'Walk-in' ? 'walkin_completed' : 'picked',
-    Cancelled: 'failed'
-  })[o.status] || 'pending'
-});
+const fromManager = (o) => {
+  const isCollectReturn = o.service === 'Collect & Return (Same Bottles)';
+  const isPickup = o.service === 'Drop-off for Later Pickup' || o.service === 'Pickup';
+  const stage =
+    o.status === 'Pending Confirmation'
+      ? 'waiting'
+      : o.status === 'Confirmed'
+        ? (isCollectReturn ? 'collection' : 'pending')
+        : o.status === 'Preparing'
+          ? 'refilling'
+          : o.status === 'Ready'
+            ? (isPickup ? 'pickup' : 'ready')
+            : o.status === 'Out for Delivery'
+              ? 'out'
+              : o.status === 'Delivered'
+                ? 'delivered'
+                : o.status === 'Completed'
+                  ? (o.source === 'Walk-in' ? 'walkin_completed' : 'picked')
+                  : o.status === 'Cancelled'
+                    ? 'failed'
+                    : 'pending';
+  return {
+    ...o,
+    sourceWorkspace: 'manager',
+    collectionRequired: isCollectReturn,
+    quantity: quantity(o),
+    stage
+  };
+};
 const dateNum = (val) => {
   const n = Date.parse(val || '');
   return Number.isFinite(n) ? n : 0;
@@ -102,13 +117,15 @@ export default function ManagerSimplified({
   orders = [],
   trips: workspaceTrips = [],
   onOpenOrder,
+  onChangeOrder,
   onFinishManagerRefill,
   onClaimManagerRefill,
   onAcknowledgeRemittance,
   onNotice,
   isOwner = false
 }) {
-  const [staffOrders, setStaffOrders] = useState(() => readList(STAFF_DEMO_KEYS.orders));
+  const isApiMode = !managementDataAdapter.isDemo;
+  const [staffOrders, setStaffOrders] = useState(() => (isApiMode ? [] : readList(STAFF_DEMO_KEYS.orders)));
   const [staffTrips, setStaffTrips] = useState(() => readList(STAFF_DEMO_KEYS.trips));
   const [remitLedger, setRemitLedger] = useState(() => readObj(REMIT_KEY));
   const [remitNotes, setRemitNotes] = useState({});
@@ -153,8 +170,29 @@ export default function ManagerSimplified({
     };
   }, []);
 
-  // Merge non-walk-in active Manager orders with Staff browser queue so nothing is hidden
+  // In API Mode, central backend orders are the single source of truth across all devices.
+  // In Demo Mode, merge non-walk-in Manager orders with browser-local Staff queue.
   const queue = useMemo(() => {
+    if (isApiMode) {
+      const localById = new Map(staffOrders.map((o) => [o.id, o]));
+      return orders
+        .filter((o) => o.source !== 'Walk-in' && o.service !== 'Walk-in')
+        .slice(0, 60)
+        .map((o) => {
+          const base = fromManager(o);
+          const local = localById.get(o.id);
+          return local
+            ? {
+                ...base,
+                collectedQty: local.collectedQty ?? base.collectedQty,
+                deliveredQty: local.deliveredQty ?? base.deliveredQty,
+                cashCollected: local.cashCollected ?? base.cashCollected,
+                podRecorded: local.podRecorded ?? base.podRecorded,
+                proofStorage: local.proofStorage ?? base.proofStorage
+              }
+            : base;
+        });
+    }
     const staffMapped = staffOrders
       .filter((o) => o.stage !== 'walkin_completed')
       .map((o) => ({ ...o, sourceWorkspace: 'staff' }));
@@ -164,7 +202,7 @@ export default function ManagerSimplified({
       .slice(0, 40)
       .map(fromManager);
     return [...staffMapped, ...managerMapped];
-  }, [staffOrders, orders]);
+  }, [staffOrders, orders, isApiMode]);
 
   const selectedTask = queue.find((o) => o.id === staffTask);
   const pending = queue.filter((o) => !isFinished(o) && o.stage !== 'failed');
@@ -210,10 +248,18 @@ export default function ManagerSimplified({
     setQueueFilterOpen((v) => !v);
     setQueueCategoryOpen(false);
   };
-  const paymentBadge = (o) =>
-    o.paymentStatus === 'Paid'
-      ? `Paid · ${o.service === 'Pickup' ? 'Pickup' : o.address || 'Delivery'}`
-      : `${o.paymentMethod === 'GCash' ? 'GCash pending' : 'COD'} · ${o.service === 'Pickup' ? 'Pickup' : o.address || 'Delivery'}`;
+  const paymentBadge = (o) => {
+    const mode = o.service === 'Pickup' || o.service === 'Drop-off for Later Pickup' ? 'Pickup' : 'Delivery';
+    const pay =
+      o.paymentStatus === 'Paid'
+        ? 'Paid'
+        : o.paymentMethod === 'GCash'
+          ? 'GCash'
+          : o.paymentMethod === 'Bank Transfer'
+            ? 'Bank'
+            : 'COD';
+    return `${pay} · ${mode}`;
+  };
   const assigned = (o) => o.claimedBy || o.deliveredBy || o.collectedBy || o.refilledBy || o.assigned || 'Not claimed';
   const openOrder = (o) => {
     if (o.sourceWorkspace === 'manager') onOpenOrder(o);
@@ -250,7 +296,7 @@ export default function ManagerSimplified({
 
   const finishRefill = () => {
     const o = queue.find((x) => x.id === confirmRefill);
-    if (!o || o.stage !== 'refilling' || o.claimedBy !== actor) return;
+    if (!o || o.stage !== 'refilling' || (o.claimedBy && o.claimedBy !== actor)) return;
     if (o.sourceWorkspace === 'manager') {
       onFinishManagerRefill(o.id, actor);
     } else if (
@@ -477,6 +523,12 @@ export default function ManagerSimplified({
   const pickupActual = pickups.reduce((n, o) => n + (o.collectedQty == null ? 0 : Number(o.collectedQty) || 0), 0);
   const trips = staffTrips.map((t) => ({ ...t, orders: queue.filter((o) => o.tripId === t.id || (Array.isArray(t.orderIds) && t.orderIds.includes(o.id))) }));
 
+  const confirmOnlineOrder = (o) => {
+    if (!onChangeOrder) return;
+    onChangeOrder(o.id, { status: 'Confirmed', assigned: o.assigned || 'Unassigned' });
+    onNotice(`Order ${formatOrderTitle(o.customer, o.id)} confirmed and queued.`);
+  };
+
   const cards = (list, empty) => (
     <div className="manager-simple-cards staffapp manager-staff-queue">
       {list.length ? (
@@ -487,25 +539,32 @@ export default function ManagerSimplified({
           >
             <div className="staffapp-compact-row staffapp-compact-head">
               <div className="staffapp-compact-identity">
-                <strong>
-                  {o.id} <span className="staffapp-id-divider">·</span> {o.customer}
+                <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>
+                  {formatOrderTitle(o.customer, o.id)}
                 </strong>
-                {o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}
               </div>
               <span className="staffapp-payment-badge" title={paymentBadge(o)}>{paymentBadge(o)}</span>
             </div>
+            {o.gallonLabel && (
+              <div className="gallon-tag-row">
+                <span className="gallon-tag">{o.gallonLabel}</span>
+              </div>
+            )}
             <div className="staffapp-compact-row staffapp-compact-meta">
               <span>{o.items ? orderSummary(o.items) : `${quantity(o)} gallons`} · {o.address || o.service || 'Station'}</span>
-              <span>{o.createdAt || o.date || '—'}</span>
+              <span>{formatShortTimestamp(o.created_at || o.createdAt || o.date)}</span>
             </div>
             <div className="manager-staff-state"><small>{STATUS[o.stage] || o.stage} · {assigned(o)}</small></div>
             <div className="staffapp-compact-row staffapp-compact-actions">
               <button type="button" className="staffapp-secondary" onClick={() => openOrder(o)}>Details <FiChevronDown /></button>
+              {o.stage === 'waiting' && o.sourceWorkspace === 'manager' && onChangeOrder && (
+                <button type="button" className="staffapp-primary" onClick={() => confirmOnlineOrder(o)}>Confirm Order</button>
+              )}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'collection' && !o.claimedBy && <button type="button" className="staffapp-primary" onClick={() => claimCollection(o)}>Claim Collect</button>}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'collectionClaimed' && o.claimedBy === actor && <button type="button" className="staffapp-primary" onClick={() => openOwnerCollection(o, 'site')}>Confirm Collection</button>}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'collectionTransit' && o.claimedBy === actor && <button type="button" className="staffapp-primary" onClick={() => openOwnerCollection(o, 'station')}>Received at Station</button>}
               {o.stage === 'pending' && !o.claimedBy && <button type="button" className="staffapp-primary" onClick={() => claimRefill(o)}>Claim Refill</button>}
-              {o.stage === 'refilling' && o.claimedBy === actor && <button type="button" className="staffapp-primary" onClick={() => setConfirmRefill(o.id)}>Complete Refill</button>}
+              {o.stage === 'refilling' && (o.claimedBy === actor || (o.sourceWorkspace === 'manager' && !o.claimedBy)) && <button type="button" className="staffapp-primary" onClick={() => setConfirmRefill(o.id)}>Complete Refill</button>}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'ready' && !o.claimedBy && <button type="button" className="staffapp-primary" onClick={() => claimDelivery(o)}>Claim Delivery</button>}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'delivery' && o.claimedBy === actor && <button type="button" className="staffapp-primary" onClick={() => dispatchOwnerDelivery(o)}>Out for Delivery</button>}
               {isOwner && o.sourceWorkspace === 'staff' && o.stage === 'out' && o.claimedBy === actor && (
@@ -547,16 +606,18 @@ export default function ManagerSimplified({
             <button type="button" onClick={() => go('remittance')}><PesoIcon /> Cash Remittance <FiArrowRight /></button>
             <button type="button" onClick={() => go('inventory')}><FiPackage /> Bottles &amp; Lent Assets <FiArrowRight /></button>
           </div>
-          <div className="manager-control-sectionhead">
-            <h2>Work in Progress</h2>
-            <button type="button" onClick={() => go('queue')}>View All <FiArrowRight /></button>
+          <div className="manager-dash-section">
+            <div className="manager-control-sectionhead">
+              <h2>Work in Progress</h2>
+              <button type="button" onClick={() => go('queue')}>View All <FiArrowRight /></button>
+            </div>
+            {cards(pending.slice(0, 4), 'No active tasks in the operations queue.')}
           </div>
-          {cards(pending.slice(0, 4), 'No active tasks in the operations queue.')}
           {issues.length > 0 && (
-            <>
+            <div className="manager-dash-section">
               <h2>Needs Attention</h2>
               {cards(issues.slice(0, 2), '')}
-            </>
+            </div>
           )}
         </>
       )}
@@ -659,12 +720,16 @@ export default function ManagerSimplified({
               return (
                 <article className="manager-control-panel" key={item.id}>
                   <div className="manager-control-order-head">
-                    <strong>
-                      {item.orderId} · {item.customer}
-                      {item.gallonLabel && <span className="gallon-tag">{item.gallonLabel}</span>}
+                    <strong className="ab-order-title" title={`${item.orderId} · ${item.customer}`}>
+                      {formatOrderTitle(item.customer, item.orderId)}
                     </strong>
                     <span className={'manager-control-tag ' + (isVerified ? 'ok' : 'danger')}>{item.status}</span>
                   </div>
+                  {item.gallonLabel && (
+                    <div className="gallon-tag-row">
+                      <span className="gallon-tag">{item.gallonLabel}</span>
+                    </div>
+                  )}
                   <p className="manager-control-help">Rider: {item.staffName} · Reported: {item.at}</p>
                   <div className="manager-control-compare">
                     <div><span>Expected COD</span><strong className="tnum">{formatMoney(item.expectedCash)}</strong></div>
@@ -752,9 +817,14 @@ export default function ManagerSimplified({
             workspaceTrips.map((t) => (
               <article className="manager-control-panel" key={t.id}>
                 <div className="manager-control-order-head">
-                  <strong>{t.id} · {t.customer}{t.gallonLabel && <span className="gallon-tag">{t.gallonLabel}</span>}</strong>
+                  <strong className="ab-order-title" title={`${t.id} · ${t.customer}`}>{formatOrderTitle(t.customer, t.orderId || t.id)}</strong>
                   <span className="manager-control-tag">{t.status}</span>
                 </div>
+                {t.gallonLabel && (
+                  <div className="gallon-tag-row">
+                    <span className="gallon-tag">{t.gallonLabel}</span>
+                  </div>
+                )}
                 <p className="manager-control-help">{t.driver} · {t.items} · {t.address}</p>
                 {t.failureReason && <p className="manager-control-reason">{t.failureReason}</p>}
               </article>
@@ -769,9 +839,14 @@ export default function ManagerSimplified({
             pickups.map((o) => (
               <article className="manager-control-panel" key={o.id}>
                 <div className="manager-control-order-head">
-                  <strong>{o.customer} · {o.id}{o.gallonLabel && <span className="gallon-tag">{o.gallonLabel}</span>}</strong>
+                  <strong className="ab-order-title" title={`${o.id} · ${o.customer}`}>{formatOrderTitle(o.customer, o.id)}</strong>
                   <span className="manager-control-tag">{STATUS[o.stage] || o.stage}</span>
                 </div>
+                {o.gallonLabel && (
+                  <div className="gallon-tag-row">
+                    <span className="gallon-tag">{o.gallonLabel}</span>
+                  </div>
+                )}
                 <p className="manager-control-help">{o.address || 'Address not recorded'}</p>
                 <div className="manager-control-compare">
                   <div><span>Expected</span><strong className="tnum">{quantity(o)}</strong></div>
@@ -811,7 +886,7 @@ export default function ManagerSimplified({
               {person === name && (
                 <div className="manager-simple-activity">
                   <h3>Current Tasks</h3>
-                  {staffTasks(name).length ? staffTasks(name).map((o) => <p key={o.id}>{o.id} · {o.customer} · {STATUS[o.stage] || o.stage}</p>) : <p>No currently active tasks.</p>}
+                  {staffTasks(name).length ? staffTasks(name).map((o) => <p key={o.id}>{formatOrderTitle(o.customer, o.id)} · {STATUS[o.stage] || o.stage}</p>) : <p>No currently active tasks.</p>}
                   <h3>Completed &amp; Recent Activity</h3>
                   {personEvents(name).length ? personEvents(name).map((e) => <p key={e.id}><FiCheckCircle /> <span>{e.action} · {e.orderId} · {e.quantity} gal<small>{e.at}</small></span></p>) : <p>No recorded history yet.</p>}
                 </div>

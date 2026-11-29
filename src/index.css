@@ -24,8 +24,10 @@
   --ab-danger: #b42318;
   --ab-danger-bg: #fef0ef;
   --ab-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
-  --ab-safe-top: env(safe-area-inset-top, 0px);
-  --ab-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --ab-safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --ab-safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --ab-shadow-card: 0 4px 16px rgba(15, 41, 92, 0.055), 0 1px 3px rgba(15, 41, 92, 0.035);
+  --ab-shadow-elevated: 0 14px 36px rgba(15, 41, 92, 0.14), 0 2px 6px rgba(15, 41, 92, 0.06);
 }
 
 html,
@@ -49,31 +51,49 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Safe-Area Insets for Capacitor / Notched Mobile Viewports */
-.customer-header,
-.mgmt-header {
+/* Safe-Area Insets for Capacitor / Notched Mobile Viewports (True Edge-to-Edge) */
+.customer-header {
   padding-top: var(--ab-safe-top);
 }
 
+.mgmt-header {
+  padding-top: calc(10px + var(--ab-safe-top)) !important;
+  z-index: 40 !important;
+}
+
 .onboarding-shell {
-  padding-top: max(20px, calc(12px + var(--ab-safe-top)));
+  padding-top: max(22px, calc(16px + var(--ab-safe-top)));
   padding-bottom: max(28px, calc(16px + var(--ab-safe-bottom)));
 }
 
 .business-auth {
-  padding-top: var(--ab-safe-top);
-  padding-bottom: var(--ab-safe-bottom);
+  padding-top: max(20px, calc(16px + var(--ab-safe-top)));
+  padding-bottom: max(24px, calc(16px + var(--ab-safe-bottom)));
 }
 
 .mgmt-bottom,
 .staffapp-bottom {
-  padding-bottom: max(8px, var(--ab-safe-bottom));
+  bottom: max(12px, calc(8px + var(--ab-safe-bottom)));
+  transition: transform 240ms var(--ab-ease-spring), opacity 200ms ease;
+  will-change: transform, opacity;
+}
+
+.mgmt-bottom.is-hidden {
+  transform: translateY(calc(100% + 36px + var(--ab-safe-bottom)));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.staffapp-bottom.is-hidden {
+  transform: translate(-50%, calc(100% + 36px + var(--ab-safe-bottom))) !important;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .mgmt-main,
 .staffapp-main,
 .customer-main {
-  padding-bottom: max(86px, calc(76px + var(--ab-safe-bottom)));
+  padding-bottom: max(92px, calc(82px + var(--ab-safe-bottom)));
 }
 
 /* Touch Ergonomics & Anti-Zoom Input Rules (>= 44px targets, >= 16px input text) */
@@ -559,6 +579,451 @@ button:active:not(:disabled) {
   padding: 12px;
   border-radius: 12px;
   background: #f3f8fe;
+}
+
+/* ============================================================================
+   Business Order Card Naming Clamp (Max 2 Lines + Dedicated Gallon Label Row)
+   ============================================================================ */
+.ab-order-title {
+  display: -webkit-box !important;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  min-width: 0;
+  color: var(--ab-navy);
+  font-weight: 800;
+}
+
+.gallon-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+  margin-bottom: 2px;
+  min-width: 0;
+}
+
+.gallon-tag-row .gallon-tag {
+  margin-left: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.staffapp .staffapp-compact-head {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.staffapp .staffapp-compact-identity {
+  flex: 1;
+  min-width: 0;
+  align-items: flex-start;
+}
+
+.staffapp .staffapp-payment-badge {
+  flex-shrink: 0;
+  max-width: 136px;
+  white-space: nowrap;
+  padding: 6px 10px;
+}
+
+.mgmt-order-head,
+.manager-control-order-head {
+  align-items: flex-start !important;
+  gap: 10px !important;
+}
+
+.mgmt-order-head > .ab-order-title,
+.manager-control-order-head > .ab-order-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+}
+
+/* ============================================================================
+   Dashboard Section Dividers (Clear Translucent Hairlines + Breathing Room)
+   ============================================================================ */
+.owner-dash-header {
+  padding-bottom: 18px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid rgba(27, 47, 99, 0.11);
+}
+
+.owner-dash .owner-dash-section + .owner-dash-section {
+  margin-top: 26px;
+  padding-top: 24px;
+  border-top: 1px solid rgba(27, 47, 99, 0.11);
+}
+
+.manager-dash-section {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(27, 47, 99, 0.11);
+}
+
+/* ============================================================================
+   Elevated Clean Cards & Subtle Shadows Across Customer & Business Views
+   ============================================================================ */
+.mgmt-card,
+.mgmt-stat,
+.mgmt-quick,
+.mgmt-more button,
+.owner-finance-card,
+.owner-gallon-card,
+.owner-kpi-card,
+.owner-attention-item,
+.owner-tx-row,
+.owner-chart-box,
+.owner-channel-pill,
+.sales-kpi-card,
+.sales-chart-card,
+.sales-accordion,
+.staffapp-order,
+.staffapp-panel,
+.staffapp-stats button,
+.staffapp-more > button,
+.manager-control-panel,
+.manager-control-metric,
+.manager-control-actions button,
+.product-card,
+.bulk-card,
+.order-panel,
+.why-care-card {
+  box-shadow: var(--ab-shadow-card);
+  border-color: rgba(27, 47, 99, 0.09);
+}
+
+.mgmt-more button:hover,
+.owner-kpi-card:hover,
+.owner-attention-item:hover,
+.product-card:hover,
+.manager-control-actions button:hover {
+  box-shadow: 0 8px 22px rgba(15, 41, 92, 0.09), 0 2px 5px rgba(15, 41, 92, 0.05);
+}
+
+/* ============================================================================
+   Pop-Up Notification Panel (Owner / Super Admin & Manager Bell Popover)
+   ============================================================================ */
+.mgmt-header-actions {
+  position: relative;
+}
+
+.mgmt-icobtn.active {
+  background: #dceafe;
+  color: var(--ab-blue);
+  box-shadow: inset 0 0 0 1.5px #9ec2f5;
+}
+
+@keyframes abPopoverDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.mgmt-notif-popover {
+  position: fixed;
+  top: calc(64px + var(--ab-safe-top));
+  right: 12px;
+  z-index: 80;
+  width: min(360px, calc(100vw - 24px));
+  max-height: min(74dvh, 480px);
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid rgba(27, 47, 99, 0.12);
+  border-radius: 18px;
+  box-shadow: var(--ab-shadow-elevated);
+  overflow: hidden;
+  animation: abPopoverDrop 180ms var(--ab-ease-spring);
+}
+
+.mgmt-notif-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 15px;
+  border-bottom: 1px solid rgba(27, 47, 99, 0.08);
+  background: #f8fbff;
+}
+
+.mgmt-notif-pop-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ab-navy);
+  font-size: 14px;
+}
+
+.mgmt-notif-pop-count {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #d92d20;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+}
+
+.mgmt-notif-pop-close {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ab-muted);
+  display: grid;
+  place-items: center;
+}
+
+.mgmt-notif-pop-close:hover {
+  background: #eaf1ff;
+  color: var(--ab-navy);
+}
+
+.mgmt-notif-pop-list {
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.mgmt-notif-pop-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(27, 47, 99, 0.07);
+  background: #f5f9ff;
+}
+
+.mgmt-notif-pop-item.is-read {
+  background: #ffffff;
+  opacity: 0.72;
+}
+
+.mgmt-notif-pop-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: #e4f0ff;
+  color: var(--ab-blue);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.mgmt-notif-pop-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.mgmt-notif-pop-body strong {
+  font-size: 12.5px;
+}
+
+.mgmt-notif-pop-body p {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--ab-muted);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.mgmt-notif-pop-link {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ab-blue);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+}
+
+.mgmt-notif-pop-mark {
+  border: 0;
+  background: transparent;
+  color: var(--ab-aqua);
+  padding: 4px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.mgmt-notif-pop-empty {
+  padding: 28px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--ab-muted);
+  font-size: 12.5px;
+}
+
+.mgmt-notif-pop-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(27, 47, 99, 0.08);
+  background: #f8fbff;
+}
+
+.mgmt-notif-pop-footer button {
+  border: 0;
+  background: transparent;
+  color: var(--ab-blue);
+  font-size: 12px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.mgmt-notif-pop-footer button:hover:not(:disabled) {
+  background: #eaf1ff;
+}
+
+.mgmt-notif-pop-footer button:disabled {
+  opacity: 0.45;
+}
+
+/* ============================================================================
+   Floating Pop-Up Toast Notification (Admin / Owner & Manager)
+   ============================================================================ */
+@keyframes abToastIn {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.ab-toast-popup {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(90px + var(--ab-safe-bottom));
+  z-index: 90;
+  width: min(440px, calc(100vw - 24px));
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px 14px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #0f295c 0%, #1b3f8a 100%);
+  color: #ffffff;
+  box-shadow: 0 16px 40px rgba(15, 41, 92, 0.32), 0 2px 8px rgba(15, 41, 92, 0.16);
+  animation: abToastIn 220ms var(--ab-ease-spring);
+}
+
+.ab-toast-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.15);
+  color: #7ee4fa;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ab-toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ab-toast-body strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  color: #b7efff;
+}
+
+.ab-toast-body p {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: #ffffff;
+}
+
+.ab-toast-close {
+  border: 0;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+@media (min-width: 850px) {
+  .ab-toast-popup {
+    left: auto;
+    right: 24px;
+    bottom: 24px;
+    transform: none;
+    animation: abSheetRise 220ms var(--ab-ease-spring);
+  }
+}
+
+/* ============================================================================
+   Customer Shopping Cart Badge & Active Icon
+   ============================================================================ */
+.customer-cart-btn {
+  position: relative;
+}
+
+.customer-cart-btn.active-icon {
+  background: #eaf1ff;
+  color: var(--ab-blue);
+}
+
+.customer-cart-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #1666d5, #0d94b8);
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(22, 102, 213, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {
