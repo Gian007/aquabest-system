@@ -31,6 +31,7 @@ import ManagerSimplified from './ManagerSimplified.jsx';
 import ManagerDeliveryVerification from './ManagerDeliveryVerification.jsx';
 import BottleIdTracker from './BottleIdTracker.jsx';
 import CustomerDirectory from './CustomerDirectory.jsx';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 import './managementWeb.css';
 
 const managerModules = [
@@ -733,12 +734,31 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
 
               <div className="mgmt-card" style={{ marginTop: 12 }}>
                 <Section title="3. Payment" />
-                <div className="mgmt-formgrid">
-                  <Field label="Payment Method">
-                    <select value={sale.paymentMethod} onChange={(e) => setSaleProp('paymentMethod', e.target.value)}>
-                      {['Cash', 'GCash', 'Bank Transfer'].map((x) => <option key={x} value={x}>{x}</option>)}
-                    </select>
-                  </Field>
+                <Field label="Payment Method">
+                  <div className="pos-payment-grid" role="radiogroup" aria-label="Payment Method">
+                    {[
+                      { id: 'Cash', label: 'Cash' },
+                      { id: 'GCash', label: 'GCash' },
+                      { id: 'Bank Transfer', label: 'Credit / Debit Card' }
+                    ].map((opt) => {
+                      const active = sale.paymentMethod === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          className={'pos-payment-pill ' + (active ? 'is-selected' : '')}
+                          onClick={() => setSaleProp('paymentMethod', opt.id)}
+                        >
+                          <PaymentMethodIcon method={opt.id} size={22} />
+                          <span>{opt.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+                <div className="mgmt-formgrid" style={{ marginTop: 10 }}>
                   <Field label="Payment Status">
                     <select value={sale.paymentStatus} onChange={(e) => setSaleProp('paymentStatus', e.target.value)}>
                       <option value="Paid">Paid</option>
@@ -746,8 +766,8 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                     </select>
                   </Field>
                   {sale.paymentMethod !== 'Cash' && (
-                    <Field label="Payment Reference (optional)">
-                      <input placeholder="Reference number / proof note" value={sale.reference} onChange={(e) => setSaleProp('reference', e.target.value)} />
+                    <Field label={`${formatPaymentMethodLabel(sale.paymentMethod)} Reference (optional)`}>
+                      <input placeholder="Reference / approval number" value={sale.reference} onChange={(e) => setSaleProp('reference', e.target.value)} />
                     </Field>
                   )}
                   <Field label="Internal note">
@@ -808,7 +828,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                   <p>{o.source} · {o.service} · {formatShortTimestamp(o.created_at || o.createdAt || o.date)}</p>
                   <p>{orderSummary(o.items)}</p>
                   <div className="mgmt-order-actions">
-                    <strong className="tnum">{formatMoney(o.amount)} <span className="mgmt-sub">({o.paymentStatus} · {o.paymentMethod || 'Cash'})</span></strong>
+                    <strong className="tnum">{formatMoney(o.amount)} <span className="mgmt-sub">({o.paymentStatus} · {formatPaymentMethodLabel(o.paymentMethod || 'Cash')})</span></strong>
                     <button type="button" className="mgmt-btn secondary" onClick={() => openOrder(o)}>View Details <FiArrowRight /></button>
                   </div>
                 </article>
@@ -919,7 +939,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
 
           {page === 'payments' && (
             <>
-              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, and Bank Transfer collections separately from fulfillment." />
+              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, and Credit / Debit Card collections separately from fulfillment." />
               <div className="mgmt-stats">
                 <Stat label="Paid Total" value={formatMoney(revenue)} Icon={PesoIcon} />
                 <Stat label="Outstanding" value={formatMoney(unpaid)} Icon={FiClock} />
@@ -937,7 +957,10 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                       <span className="gallon-tag">{o.gallonLabel}</span>
                     </div>
                   )}
-                  <p className="tnum">{o.source} · {o.paymentMethod || 'Cash'} · {formatMoney(o.amount)}</p>
+                  <p className="tnum" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <PaymentMethodIcon method={o.paymentMethod || 'Cash'} size={17} />
+                    <span>{o.source} · {formatPaymentMethodLabel(o.paymentMethod || 'Cash')} · {formatMoney(o.amount)}</span>
+                  </p>
                   {o.paymentStatus !== 'Paid' && o.status !== 'Cancelled' && (
                     <button type="button" className="mgmt-btn secondary" onClick={() => openOrder(o)}>Review Payment <FiCreditCard /></button>
                   )}
@@ -1087,7 +1110,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                     <strong>Items</strong>
                     <p className="mgmt-sub">{orderSummary(current.items)}</p>
                     <div className="mgmt-row"><span>Total</span><strong className="tnum">{formatMoney(current.amount)}</strong></div>
-                    <div className="mgmt-row"><span>Payment ({current.paymentMethod || 'Cash'})</span><Pill>{current.paymentStatus}</Pill></div>
+                    <div className="mgmt-row"><span>Payment ({formatPaymentMethodLabel(current.paymentMethod || 'Cash')})</span><Pill>{current.paymentStatus}</Pill></div>
                   </div>
                   <Field label="Order / Task Status">
                     <select value={nextStatus} onChange={(e) => setNextStatus(e.target.value)}>

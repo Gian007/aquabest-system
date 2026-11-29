@@ -1057,59 +1057,101 @@ button:active:not(:disabled) {
   border-top: 1px solid rgba(27, 47, 99, 0.11);
 }
 
+/* General POS Payment Method Icon Pills (Mobile-First >= 48px tap targets) */
+.pos-payment-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pos-payment-pill {
+  min-height: 50px;
+  padding: 10px 8px;
+  border: 1.5px solid var(--ab-border);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ab-navy);
+  font-size: 12px;
+  font-weight: 750;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.pos-payment-pill.is-selected {
+  background: #eaf2ff;
+  border-color: var(--ab-blue);
+  color: var(--ab-blue);
+  box-shadow: 0 0 0 1px rgba(22, 102, 213, 0.25);
+}
+
+@media (max-width: 440px) {
+  .pos-payment-grid {
+    grid-template-columns: 1fr;
+  }
+  .pos-payment-pill {
+    justify-content: flex-start;
+    padding: 11px 14px;
+    font-size: 13px;
+  }
+}
+
 /* ============================================================================
-   AquaBest Dark Mode — Complementary Layered Midnight-Aqua System
-   - Level 0 Canvas: #091326 | Level 1 Cards: #11203B | Level 2 Controls: #182C50
-   - Selected Accent: rgba(37, 99, 235, 0.24) + #38BDF8 border
+   AquaBest Dark Mode — GitHub Dark Default Palette (#010409 / #0d1117 / #161b22 / #21262d)
+   - Header Chrome: #010409 | Canvas: #0d1117 | Cards: #161b22 | Controls: #21262d
+   - Borders: #30363d | Text: #e6edf3 | Muted: #8b949e | Accent: #58a6ff / #1f6feb
    - All AquaBest Brand Logos rendered crisp Pure White (#FFFFFF)
    ============================================================================ */
 html[data-theme="dark"] {
-  --ab-navy: #f1f5f9;
-  --ab-navy-mid: #93c5fd;
-  --ab-blue: #3b82f6;
-  --ab-aqua: #38bdf8;
-  --ab-aqua-soft: rgba(56, 189, 248, 0.16);
-  --ab-surface: #091326;
-  --ab-card: #11203b;
-  --ab-border: rgba(148, 184, 232, 0.18);
-  --ab-ink: #f1f5f9;
-  --ab-muted: #94a3b8;
-  --ab-emerald: #34d399;
-  --ab-emerald-bg: rgba(16, 185, 129, 0.16);
-  --ab-amber: #fbbf24;
-  --ab-amber-bg: rgba(245, 158, 11, 0.16);
-  --ab-danger: #f87171;
-  --ab-danger-bg: rgba(239, 68, 68, 0.16);
-  --ab-shadow-card: 0 8px 24px rgba(2, 6, 23, 0.45), 0 1px 3px rgba(2, 6, 23, 0.35);
-  --ab-shadow-elevated: 0 18px 46px rgba(2, 6, 23, 0.68);
+  --ab-navy: #e6edf3;
+  --ab-navy-mid: #79c0ff;
+  --ab-blue: #1f6feb;
+  --ab-aqua: #58a6ff;
+  --ab-aqua-soft: rgba(56, 139, 253, 0.15);
+  --ab-surface: #0d1117;
+  --ab-card: #161b22;
+  --ab-border: #30363d;
+  --ab-ink: #e6edf3;
+  --ab-muted: #8b949e;
+  --ab-emerald: #3fb950;
+  --ab-emerald-bg: rgba(46, 160, 67, 0.15);
+  --ab-amber: #d29922;
+  --ab-amber-bg: rgba(187, 128, 9, 0.15);
+  --ab-danger: #f85149;
+  --ab-danger-bg: rgba(248, 81, 73, 0.15);
+  --ab-shadow-card: 0 4px 16px rgba(1, 4, 9, 0.45), 0 1px 2px rgba(1, 4, 9, 0.35);
+  --ab-shadow-elevated: 0 16px 40px rgba(1, 4, 9, 0.72);
   color-scheme: dark;
 }
 
-/* Re-bind scoped CSS custom properties across Business, Manager & Login */
+/* Re-bind scoped CSS custom properties to GitHub Dark Default */
 html[data-theme="dark"] .mgmt {
-  --a-navy: #f1f5f9;
-  --a-primary: #3b82f6;
-  --a-aqua: #38bdf8;
-  --a-light: rgba(56, 189, 248, 0.16);
-  --a-page: #091326;
-  --a-line: rgba(148, 184, 232, 0.18);
-  --a-muted: #94a3b8;
+  --a-navy: #e6edf3;
+  --a-primary: #1f6feb;
+  --a-aqua: #58a6ff;
+  --a-light: rgba(56, 139, 253, 0.15);
+  --a-page: #0d1117;
+  --a-line: #30363d;
+  --a-muted: #8b949e;
 }
 
 html[data-theme="dark"] .manager-control {
-  --mc-navy: #f1f5f9;
-  --mc-blue: #60a5fa;
-  --mc-border: rgba(148, 184, 232, 0.18);
-  --mc-text: #e2e8f0;
-  --mc-muted: #94a3b8;
+  --mc-navy: #e6edf3;
+  --mc-blue: #58a6ff;
+  --mc-border: #30363d;
+  --mc-text: #e6edf3;
+  --mc-muted: #8b949e;
 }
 
 html[data-theme="dark"] .business-auth {
-  --a-primary: #3b82f6;
-  --a-navy: #f1f5f9;
-  --a-aqua: #38bdf8;
-  --a-border: rgba(148, 184, 232, 0.2);
-  --a-muted: #94a3b8;
+  --a-primary: #1f6feb;
+  --a-navy: #e6edf3;
+  --a-aqua: #58a6ff;
+  --a-border: #30363d;
+  --a-muted: #8b949e;
 }
 
 /* ALL AquaBest Brand Logos -> Crisp Pure White in Dark Mode */
@@ -1122,7 +1164,7 @@ html[data-theme="dark"] .mgmt-logout-card img {
   filter: brightness(0) invert(1) !important;
 }
 
-/* Level 0: Page Canvases */
+/* Level 0: Page Canvases (#0d1117) */
 html[data-theme="dark"] body,
 html[data-theme="dark"] .mgmt,
 html[data-theme="dark"] .staffapp,
@@ -1131,44 +1173,44 @@ html[data-theme="dark"] .onboarding-shell,
 html[data-theme="dark"] .onboarding-shell.phone-entry-screen,
 html[data-theme="dark"] .business-auth,
 html[data-theme="dark"] .business-auth-right {
-  background: #091326 !important;
-  color: #f1f5f9 !important;
+  background: #0d1117 !important;
+  color: #e6edf3 !important;
 }
 
 html[data-theme="dark"] .business-auth-intro {
-  background: linear-gradient(155deg, #0d1d3d 0%, #091326 100%) !important;
-  border-right: 1px solid rgba(148, 184, 232, 0.14);
+  background: #010409 !important;
+  border-right: 1px solid #30363d;
 }
 
-/* Glassmorphic Headers & Floating Bottom Navs */
+/* Header Chrome (#010409) & Floating Bottom Navs (#161b22) */
 html[data-theme="dark"] .mgmt-header,
 html[data-theme="dark"] .customer-header {
-  background: rgba(9, 19, 38, 0.9) !important;
-  border-bottom-color: rgba(148, 184, 232, 0.15) !important;
-  box-shadow: 0 4px 20px rgba(2, 6, 23, 0.45) !important;
+  background: rgba(1, 4, 9, 0.94) !important;
+  border-bottom-color: #30363d !important;
+  box-shadow: 0 2px 14px rgba(1, 4, 9, 0.55) !important;
 }
 
 html[data-theme="dark"] .mgmt-bottom,
 html[data-theme="dark"] .staffapp-bottom {
-  background: rgba(15, 30, 58, 0.96) !important;
-  border-color: rgba(148, 184, 232, 0.2) !important;
-  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55) !important;
+  background: rgba(22, 27, 34, 0.96) !important;
+  border-color: #30363d !important;
+  box-shadow: 0 12px 32px rgba(1, 4, 9, 0.65) !important;
 }
 
 html[data-theme="dark"] .mgmt-bottom button,
 html[data-theme="dark"] .staffapp-bottom button {
-  color: #94a3b8 !important;
+  color: #8b949e !important;
 }
 
 html[data-theme="dark"] .mgmt-bottom button.active,
 html[data-theme="dark"] .staffapp-bottom button.active,
 html[data-theme="dark"] .mgmt-sidebtn.active,
 html[data-theme="dark"] .mgmt-sidebtn:hover {
-  background: rgba(56, 189, 248, 0.16) !important;
-  color: #38bdf8 !important;
+  background: rgba(56, 139, 253, 0.15) !important;
+  color: #58a6ff !important;
 }
 
-/* Level 1: Primary Cards, Sheets, Popovers & Panels */
+/* Level 1: Primary Cards, Sheets, Popovers & Panels (#161b22) */
 html[data-theme="dark"] .mgmt-card,
 html[data-theme="dark"] .mgmt-stat,
 html[data-theme="dark"] .mgmt-sidebar,
@@ -1234,14 +1276,15 @@ html[data-theme="dark"] .onboarding-form,
 html[data-theme="dark"] .onboarding-demo-box,
 html[data-theme="dark"] .welcome-stage .welcome-phone-form,
 html[data-theme="dark"] .customer-menu {
-  background: #11203b !important;
-  border-color: rgba(148, 184, 232, 0.18) !important;
-  color: #f1f5f9 !important;
+  background: #161b22 !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
 }
 
-/* Level 2: Interactive Choice Cards, Secondary Buttons, Chips, Pills & Nested Strips */
+/* Level 2: Interactive Choice Cards, Secondary Buttons, Chips, Pills (#21262d) */
 html[data-theme="dark"] .choice-card,
 html[data-theme="dark"] .service-choice,
+html[data-theme="dark"] .pos-payment-pill,
 html[data-theme="dark"] .bottle-row,
 html[data-theme="dark"] .mgmt-product,
 html[data-theme="dark"] .order-secondary,
@@ -1293,14 +1336,27 @@ html[data-theme="dark"] .onboarding-demo-fill,
 html[data-theme="dark"] .onboarding-text-action,
 html[data-theme="dark"] .edit-link,
 html[data-theme="dark"] .why-item span {
-  background: #182c50 !important;
-  border-color: rgba(148, 184, 232, 0.24) !important;
-  color: #e2eeff !important;
+  background: #21262d !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
 }
 
-/* Selected / Active Choice Cards & Interactive Highlights (Complementary Aqua-Blue Accent) */
+html[data-theme="dark"] .payment-choice-icon {
+  background: #161b22 !important;
+  color: #58a6ff !important;
+  border: 1px solid #30363d;
+}
+
+html[data-theme="dark"] .payment-choice.is-selected .payment-choice-icon {
+  background: #1f6feb !important;
+  color: #ffffff !important;
+  border-color: #388bfd !important;
+}
+
+/* Selected / Active Choice Cards & Interactive Highlights (GitHub Blue Tint + #58a6ff Border) */
 html[data-theme="dark"] .choice-card.is-selected,
 html[data-theme="dark"] .service-choice.is-selected,
+html[data-theme="dark"] .pos-payment-pill.is-selected,
 html[data-theme="dark"] .bottle-row.is-picked,
 html[data-theme="dark"] .sales-breakdown-item.active,
 html[data-theme="dark"] .drs-preset-btn.active,
@@ -1309,14 +1365,15 @@ html[data-theme="dark"] .staffapp-tasks-summary button.active,
 html[data-theme="dark"] .mgmt-notification-tabs button.active,
 html[data-theme="dark"] .onboarding-mode-switch button.active,
 html[data-theme="dark"] .customer-cart-btn.active-icon {
-  background: rgba(37, 99, 235, 0.26) !important;
-  border-color: #38bdf8 !important;
-  color: #ffffff !important;
-  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35) !important;
+  background: rgba(56, 139, 253, 0.14) !important;
+  border-color: #58a6ff !important;
+  color: #f0f6fc !important;
+  box-shadow: 0 0 0 1px rgba(88, 166, 255, 0.3) !important;
 }
 
 html[data-theme="dark"] .choice-card:hover,
 html[data-theme="dark"] .service-choice:hover,
+html[data-theme="dark"] .pos-payment-pill:hover,
 html[data-theme="dark"] .mgmt-btn.secondary:hover,
 html[data-theme="dark"] .staffapp-secondary:hover,
 html[data-theme="dark"] .order-secondary:hover,
@@ -1324,11 +1381,11 @@ html[data-theme="dark"] .drs-trigger:hover,
 html[data-theme="dark"] .drs-preset-btn:hover,
 html[data-theme="dark"] .sales-download-option:hover,
 html[data-theme="dark"] .business-auth-demo-accounts button:hover {
-  background: #1f3763 !important;
-  border-color: rgba(56, 189, 248, 0.45) !important;
+  background: #30363d !important;
+  border-color: #8b949e !important;
 }
 
-/* Primary Buttons & Selected Tabs (Crisp Royal Blue + Pure White Text) */
+/* Primary Buttons & Selected Tabs (GitHub Action Blue #1f6feb) */
 html[data-theme="dark"] .order-primary,
 html[data-theme="dark"] .add-button,
 html[data-theme="dark"] .mgmt-btn:not(.secondary),
@@ -1342,23 +1399,28 @@ html[data-theme="dark"] .manager-review-tabs button.active,
 html[data-theme="dark"] .sales-seg-btn.active,
 html[data-theme="dark"] .owner-cust-tab.active,
 html[data-theme="dark"] .owner-period-pills button.active {
-  background: #2563eb !important;
-  border-color: #3b82f6 !important;
+  background: #1f6feb !important;
+  border-color: #388bfd !important;
   color: #ffffff !important;
 }
 
 html[data-theme="dark"] .order-primary:disabled,
 html[data-theme="dark"] .mgmt-btn:disabled,
 html[data-theme="dark"] .staffapp-primary:disabled {
-  background: #23385d !important;
-  border-color: rgba(148, 184, 232, 0.18) !important;
-  color: #7b93b8 !important;
+  background: #21262d !important;
+  border-color: #30363d !important;
+  color: #6e7681 !important;
 }
 
-/* Hero CTA Button (Clean Contrast on Hero Gradient) */
+/* Hero Banner & CTA in GitHub Dark */
+html[data-theme="dark"] .hero-banner {
+  background: linear-gradient(135deg, #0d1117 0%, #161b22 50%, #1f3a68 100%) !important;
+  border: 1px solid #30363d;
+}
+
 html[data-theme="dark"] .hero-action {
-  background: #f8fbff !important;
-  color: #0d2563 !important;
+  background: #f0f6fc !important;
+  color: #0d1117 !important;
 }
 
 /* Tinted Callout Banners, Step Pills, Summaries & Nested Containers */
@@ -1410,19 +1472,27 @@ html[data-theme="dark"] .why-section,
 html[data-theme="dark"] .customer-menu-account,
 html[data-theme="dark"] .product-illustration.offer-illustration,
 html[data-theme="dark"] .bulk-product-image {
-  background: #162849 !important;
-  border-color: rgba(148, 184, 232, 0.2) !important;
-  color: #e2eeff !important;
+  background: #161b22 !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
 }
 
-/* Status Tinted Cards (Preserving Clear Semantic Meaning in Dark Mode) */
+/* GitHub-style Blue Info Callout Tint */
+html[data-theme="dark"] .order-notice,
+html[data-theme="dark"] .order-step-pill,
+html[data-theme="dark"] .sales-notice-card {
+  background: rgba(56, 139, 253, 0.12) !important;
+  border: 1px solid rgba(56, 139, 253, 0.35) !important;
+}
+
+/* Status Tinted Cards (GitHub Dark Semantic Red / Amber / Green) */
 html[data-theme="dark"] .owner-attention-item.critical,
 html[data-theme="dark"] .order-verify-blocker,
 html[data-theme="dark"] .business-auth-error,
 html[data-theme="dark"] .manager-control-error {
-  background: rgba(220, 38, 38, 0.14) !important;
-  border-color: rgba(248, 113, 113, 0.35) !important;
-  color: #fecaca !important;
+  background: rgba(248, 81, 73, 0.12) !important;
+  border-color: rgba(248, 81, 73, 0.4) !important;
+  color: #ffa198 !important;
 }
 
 html[data-theme="dark"] .owner-attention-item.warning,
@@ -1433,39 +1503,39 @@ html[data-theme="dark"] .manager-control-reason,
 html[data-theme="dark"] .manager-review-summary.issue,
 html[data-theme="dark"] .manager-review-action-summary,
 html[data-theme="dark"] .owner-reset-confirm {
-  background: rgba(217, 119, 6, 0.16) !important;
-  border-color: rgba(251, 191, 36, 0.35) !important;
-  color: #fde68a !important;
+  background: rgba(187, 128, 9, 0.14) !important;
+  border-color: rgba(210, 153, 34, 0.4) !important;
+  color: #f0c96e !important;
 }
 
 html[data-theme="dark"] .owner-attention-ok,
 html[data-theme="dark"] .walkin-instant-pill,
 html[data-theme="dark"] .manager-review-summary.good,
 html[data-theme="dark"] .delivery-paid {
-  background: rgba(16, 185, 129, 0.16) !important;
-  border-color: rgba(52, 211, 153, 0.35) !important;
-  color: #a7f3d0 !important;
+  background: rgba(46, 160, 67, 0.14) !important;
+  border-color: rgba(63, 185, 80, 0.4) !important;
+  color: #7ee787 !important;
 }
 
-/* Staff Queue Type Tints (Soft Complementary Midnight Accents) */
+/* Staff Queue Type Tints (Clean GitHub Dark Cards + Colored Left Accents) */
 html[data-theme="dark"] .staffapp-order.staffapp-type-refill {
-  background: #122343 !important;
-  border-left-color: #38bdf8 !important;
+  background: #161b22 !important;
+  border-left-color: #58a6ff !important;
 }
 html[data-theme="dark"] .staffapp-order.staffapp-type-delivery {
-  background: #11263c !important;
-  border-left-color: #34d399 !important;
+  background: #161b22 !important;
+  border-left-color: #3fb950 !important;
 }
 html[data-theme="dark"] .staffapp-order.staffapp-type-pickup {
-  background: #1b2245 !important;
-  border-left-color: #a78bfa !important;
+  background: #161b22 !important;
+  border-left-color: #a371f7 !important;
 }
 html[data-theme="dark"] .staffapp-order.staffapp-type-collection {
-  background: #12273f !important;
-  border-left-color: #22d3ee !important;
+  background: #161b22 !important;
+  border-left-color: #39c5cf !important;
 }
 
-/* Inputs, Selects & Textareas */
+/* Inputs, Selects & Textareas (#0d1117 recessed GitHub style) */
 html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 html[data-theme="dark"] select,
 html[data-theme="dark"] textarea,
@@ -1476,9 +1546,9 @@ html[data-theme="dark"] .business-auth-input,
 html[data-theme="dark"] .staffapp-search,
 html[data-theme="dark"] .manager-control-search,
 html[data-theme="dark"] .sales-tx-search-input {
-  background: #0c182f !important;
-  border-color: rgba(148, 184, 232, 0.28) !important;
-  color: #f1f5f9 !important;
+  background: #0d1117 !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
 }
 
 html[data-theme="dark"] .field-with-icon input,
@@ -1487,15 +1557,15 @@ html[data-theme="dark"] .staffapp-search input,
 html[data-theme="dark"] .manager-control-search input {
   background: transparent !important;
   border-color: transparent !important;
-  color: #f1f5f9 !important;
+  color: #e6edf3 !important;
 }
 
 html[data-theme="dark"] input::placeholder,
 html[data-theme="dark"] textarea::placeholder {
-  color: #7c93b5 !important;
+  color: #6e7681 !important;
 }
 
-/* Typography — High-Contrast Crisp Headings, Strong Labels & Tabular Totals */
+/* Typography — GitHub Dark Primary (#e6edf3) */
 html[data-theme="dark"] h1,
 html[data-theme="dark"] h2,
 html[data-theme="dark"] h3,
@@ -1567,10 +1637,10 @@ html[data-theme="dark"] .manager-queue-filter-heading,
 html[data-theme="dark"] .manager-review-photo > strong,
 html[data-theme="dark"] .manager-review-summary > strong,
 html[data-theme="dark"] .mgmt-notif-pop-title {
-  color: #f1f5f9 !important;
+  color: #e6edf3 !important;
 }
 
-/* Accent Links, Unit Prices & Interactive Text */
+/* Accent Links, Unit Prices & Interactive Text (GitHub Blue #58a6ff) */
 html[data-theme="dark"] .bottle-unit-price,
 html[data-theme="dark"] .order-notice,
 html[data-theme="dark"] .order-notice button,
@@ -1593,33 +1663,33 @@ html[data-theme="dark"] .onboarding-local-code strong,
 html[data-theme="dark"] .onboarding-back,
 html[data-theme="dark"] .manager-control-sectionhead button,
 html[data-theme="dark"] .staffapp-widget-textlink {
-  color: #38bdf8 !important;
+  color: #58a6ff !important;
 }
 
 html[data-theme="dark"] .bottle-line-subtotal strong,
 html[data-theme="dark"] .owner-finance-card.verified strong,
 html[data-theme="dark"] .owner-op-result.positive .owner-op-result-main strong,
 html[data-theme="dark"] .sales-margin-kicker {
-  color: #34d399 !important;
+  color: #3fb950 !important;
 }
 
 html[data-theme="dark"] .owner-finance-card.pending strong,
 html[data-theme="dark"] .owner-inv-row strong.low {
-  color: #fbbf24 !important;
+  color: #d29922 !important;
 }
 
 html[data-theme="dark"] .owner-op-result.negative .owner-op-result-main strong {
-  color: #f87171 !important;
+  color: #f85149 !important;
 }
 
 /* Dark-mode Icon Tiles, Margin Badges, Overdue Pills & Expense Rows */
 html[data-theme="dark"] .owner-attention-item.critical .owner-attention-icon {
-  background: rgba(239, 68, 68, 0.22) !important;
-  color: #fca5a5 !important;
+  background: rgba(248, 81, 73, 0.18) !important;
+  color: #f85149 !important;
 }
 html[data-theme="dark"] .owner-attention-item.warning .owner-attention-icon {
-  background: rgba(245, 158, 11, 0.22) !important;
-  color: #fcd34d !important;
+  background: rgba(187, 128, 9, 0.18) !important;
+  color: #d29922 !important;
 }
 html[data-theme="dark"] .owner-attention-item.info .owner-attention-icon,
 html[data-theme="dark"] .owner-shortcut-icon,
@@ -1627,45 +1697,45 @@ html[data-theme="dark"] .sales-acc-icon,
 html[data-theme="dark"] .sales-kpi-icon.blue,
 html[data-theme="dark"] .mgmt-notification-icon,
 html[data-theme="dark"] .mgmt-notif-pop-icon {
-  background: rgba(59, 130, 246, 0.22) !important;
-  color: #60a5fa !important;
+  background: rgba(56, 139, 253, 0.16) !important;
+  color: #58a6ff !important;
 }
 html[data-theme="dark"] .sales-kpi-icon.green {
-  background: rgba(16, 185, 129, 0.2) !important;
-  color: #34d399 !important;
+  background: rgba(46, 160, 67, 0.16) !important;
+  color: #3fb950 !important;
 }
 html[data-theme="dark"] .sales-kpi-icon.amber {
-  background: rgba(245, 158, 11, 0.2) !important;
-  color: #fbbf24 !important;
+  background: rgba(187, 128, 9, 0.16) !important;
+  color: #d29922 !important;
 }
 html[data-theme="dark"] .sales-kpi-icon.cyan {
-  background: rgba(56, 189, 248, 0.2) !important;
-  color: #38bdf8 !important;
+  background: rgba(57, 197, 207, 0.16) !important;
+  color: #39c5cf !important;
 }
 html[data-theme="dark"] .sales-margin-badge.positive {
-  background: rgba(16, 185, 129, 0.22) !important;
-  color: #6ee7b7 !important;
+  background: rgba(46, 160, 67, 0.18) !important;
+  color: #3fb950 !important;
 }
 html[data-theme="dark"] .sales-margin-badge.negative {
-  background: rgba(239, 68, 68, 0.22) !important;
-  color: #fca5a5 !important;
+  background: rgba(248, 81, 73, 0.18) !important;
+  color: #f85149 !important;
 }
 html[data-theme="dark"] .sales-margin-badge.neutral {
-  background: rgba(148, 163, 184, 0.2) !important;
-  color: #cbd5e1 !important;
+  background: rgba(139, 148, 158, 0.16) !important;
+  color: #8b949e !important;
 }
 html[data-theme="dark"] .staffapp-overdue,
 html[data-theme="dark"] .staffapp .staffapp-compact-meta .staffapp-overdue {
-  background: rgba(245, 158, 11, 0.2) !important;
-  color: #fcd34d !important;
+  background: rgba(187, 128, 9, 0.18) !important;
+  color: #e3b341 !important;
 }
 html[data-theme="dark"] .sales-accordion-body strong,
 html[data-theme="dark"] .mgmt-card strong,
 html[data-theme="dark"] .mgmt-row strong {
-  color: #f1f5f9 !important;
+  color: #e6edf3 !important;
 }
 
-/* Secondary / Muted Copy */
+/* Secondary / Muted Copy (GitHub Dark #8b949e) */
 html[data-theme="dark"] .mgmt-sub,
 html[data-theme="dark"] .mgmt-heading p,
 html[data-theme="dark"] .mgmt-order > p,
@@ -1715,10 +1785,10 @@ html[data-theme="dark"] .sales-tooltip-date,
 html[data-theme="dark"] .sales-tooltip-row,
 html[data-theme="dark"] .sales-chart-hint,
 html[data-theme="dark"] .drs-step-current {
-  color: #94a3b8 !important;
+  color: #8b949e !important;
 }
 
-/* Dividers & Hairlines */
+/* Dividers & Hairlines (#30363d) */
 html[data-theme="dark"] .owner-dash-header,
 html[data-theme="dark"] .owner-dash .owner-dash-section + .owner-dash-section,
 html[data-theme="dark"] .manager-dash-section,
@@ -1735,58 +1805,58 @@ html[data-theme="dark"] .owner-toggle-row,
 html[data-theme="dark"] .owner-order-row,
 html[data-theme="dark"] .drs-stepper,
 html[data-theme="dark"] .business-auth-demo {
-  border-color: rgba(148, 184, 232, 0.16) !important;
+  border-color: #30363d !important;
 }
 
 /* Badges, Tags & Progress Bars */
 html[data-theme="dark"] .gallon-tag {
-  background: rgba(56, 189, 248, 0.16) !important;
-  border-color: rgba(56, 189, 248, 0.34) !important;
-  color: #7dd3fc !important;
+  background: rgba(56, 139, 253, 0.14) !important;
+  border-color: rgba(88, 166, 255, 0.35) !important;
+  color: #79c0ff !important;
 }
 
 html[data-theme="dark"] .staffapp-payment-badge,
 html[data-theme="dark"] .mgmt-pill,
 html[data-theme="dark"] .order-status,
 html[data-theme="dark"] .manager-control-tag {
-  background: rgba(59, 130, 246, 0.22) !important;
-  color: #93c5fd !important;
+  background: rgba(56, 139, 253, 0.16) !important;
+  color: #79c0ff !important;
 }
 
 html[data-theme="dark"] .mgmt-pill.ok,
 html[data-theme="dark"] .order-status.completed,
 html[data-theme="dark"] .manager-control-tag.ok {
-  background: rgba(16, 185, 129, 0.2) !important;
-  color: #6ee7b7 !important;
+  background: rgba(46, 160, 67, 0.18) !important;
+  color: #3fb950 !important;
 }
 
 html[data-theme="dark"] .mgmt-pill.warn,
 html[data-theme="dark"] .manager-control-tag.danger {
-  background: rgba(245, 158, 11, 0.2) !important;
-  color: #fcd34d !important;
+  background: rgba(187, 128, 9, 0.18) !important;
+  color: #e3b341 !important;
 }
 
 html[data-theme="dark"] .sales-progress-bar,
 html[data-theme="dark"] .staffapp-shift-progress {
-  background: #1d3257 !important;
+  background: #21262d !important;
 }
 
 html[data-theme="dark"] .chart-grid-line {
-  stroke: rgba(148, 184, 232, 0.14) !important;
+  stroke: #21262d !important;
 }
 
 html[data-theme="dark"] .chart-axis-text {
-  fill: #94a3b8 !important;
+  fill: #8b949e !important;
 }
 
 html[data-theme="dark"] .customer-menu button,
 html[data-theme="dark"] .customer-menu a {
-  color: #e2eeff !important;
+  color: #e6edf3 !important;
 }
 
 html[data-theme="dark"] .customer-menu button:hover,
 html[data-theme="dark"] .customer-menu a:hover {
-  background: rgba(56, 189, 248, 0.16) !important;
+  background: #21262d !important;
 }
 
 @media (prefers-reduced-motion: reduce) {

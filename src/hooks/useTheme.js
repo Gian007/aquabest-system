@@ -17,7 +17,7 @@ export function applyThemeToDocument(theme) {
   if (typeof document === 'undefined') return;
   document.documentElement.setAttribute('data-theme', theme);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1528' : '#ffffff');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#010409' : '#ffffff');
   syncNativeStatusBar(theme);
 }
 

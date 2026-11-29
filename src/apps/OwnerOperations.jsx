@@ -1,6 +1,7 @@
 import {useEffect,useMemo,useState} from 'react';
 import {FiBarChart2,FiUsers,FiCreditCard,FiSettings,FiShield,FiSave,FiClock,FiCheckCircle,FiActivity,FiPackage,FiTruck,FiClipboard,FiAlertTriangle,FiDroplet,FiChevronRight,FiChevronDown,FiChevronUp,FiTrendingUp,FiInfo,FiSliders,FiArrowUp,FiArrowDown,FiRotateCcw,FiLayout,FiCheckSquare,FiGrid} from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 import {formatMoney,formatOrderTitle,formatShortTimestamp} from '../data/managerDemo.js';
 import {getTodayLocalDate} from '../utils/reportDateUtils.js';
 import {buildOwnerDashboardData} from '../utils/buildOwnerDashboardData.js';
@@ -283,7 +284,7 @@ export default function OwnerOperations({
       const ch=dashboardData.financials.paymentBreakdown?.[channel]||{recorded:0,verified:0,count:0};
       return (
        <div className="owner-channel-pill" key={channel}>
-        <span>{channel}</span>
+        <span style={{display:'inline-flex',alignItems:'center',gap:5}}><PaymentMethodIcon method={channel} size={15}/> {formatPaymentMethodLabel(channel)}</span>
         <strong className="tnum">{formatMoney(ch.verified)}</strong>
         <small className="tnum">{ch.count} order{ch.count===1?'':'s'} · {formatMoney(ch.recorded)} billed</small>
        </div>
@@ -743,8 +744,8 @@ export default function OwnerOperations({
  {page==='approvals'&&<>
   <Title eyebrow="Payment review" title="Payment Verification" description="Check submitted GCash/bank references and cash received from drivers."/>
   <div className="mgmt-notice">A reference number alone does not prove payment. Check the actual AquaBest account or physically count cash before acknowledging any transaction.</div>
-  <div className="mgmt-section-title"><h2>GCash & Bank Transfers</h2></div>
-  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.customer,t.orderId)}</strong><p className="mgmt-sub">{t.paymentMethod} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for '+formatOrderTitle(t.customer,t.orderId))}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending electronic payment proofs</strong><p>Submitted GCash or bank references appear here for verification.</p></div>}</div>
+  <div className="mgmt-section-title"><h2>GCash &amp; Credit / Debit Card</h2></div>
+  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.customer,t.orderId)}</strong><p className="mgmt-sub">{formatPaymentMethodLabel(t.paymentMethod)} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for '+formatOrderTitle(t.customer,t.orderId))}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending electronic payment proofs</strong><p>Submitted GCash or card references appear here for verification.</p></div>}</div>
   <div className="mgmt-section-title"><h2>Cash Collected by Drivers</h2></div>
   <div className="mgmt-card">{trips.filter(t=>t.remittance==='Awaiting Remittance').length?trips.filter(t=>t.remittance==='Awaiting Remittance').map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.driver,t.orderId)}</strong><p className="mgmt-sub">{formatMoney(t.collectedCash||0)} collected · Pending handover</p></div><button className="mgmt-btn secondary" disabled={approvals.includes(t.id)} onClick={()=>{setApprovals(old=>[...old,t.id]);record('Reviewed pending cash remittance for '+formatOrderTitle(t.driver,t.orderId))}}>{approvals.includes(t.id)?'Reviewed':'Mark Reviewed'}</button></div>):<div className="owner-empty"><PesoIcon size={22}/><strong>No cash awaiting remittance</strong><p>Driver COD collections will be listed here when pending handover.</p></div>}</div>{demo}
  </>}

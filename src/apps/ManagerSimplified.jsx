@@ -256,7 +256,7 @@ export default function ManagerSimplified({
         : o.paymentMethod === 'GCash'
           ? 'GCash'
           : o.paymentMethod === 'Bank Transfer'
-            ? 'Bank'
+            ? 'Card'
             : 'COD';
     return `${pay} · ${mode}`;
   };

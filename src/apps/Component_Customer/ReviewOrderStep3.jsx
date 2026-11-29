@@ -10,6 +10,7 @@ import {
   getPaymentMethodLabel,
   formatCustomerMoney
 } from './orderData.js';
+import { PaymentMethodIcon } from '../../components/PaymentMethodIcons.jsx';
 
 export default function ReviewOrderStep3({
   draft,
@@ -119,7 +120,13 @@ export default function ReviewOrderStep3({
           <button type="button" className="edit-link" onClick={onEditDetails}><FiEdit2 /> Edit</button>
         </div>
         <div className="review-payment-summary">
-          <div><span>Payment Method</span><strong>{paymentLabel}</strong></div>
+          <div>
+            <span>Payment Method</span>
+            <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+              <PaymentMethodIcon method={draft.paymentMethod || 'Cash'} size={18} />
+              {paymentLabel}
+            </strong>
+          </div>
           {draft.paymentReference && <div><span>Reference</span><strong>{draft.paymentReference}</strong></div>}
           <div><span>Delivery Fee</span><strong className="tabular-money">{deliveryFee > 0 ? formatCustomerMoney(deliveryFee) : 'Free (₱0)'}</strong></div>
           <div><span>Total Payable</span><strong className="tabular-money">{formatCustomerMoney(totalAmount)}</strong></div>

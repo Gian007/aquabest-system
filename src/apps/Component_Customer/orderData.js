@@ -94,10 +94,10 @@ export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
   },
   {
     id: 'Bank Transfer',
-    labelDelivery: 'Bank Transfer (Manual)',
-    labelPickup: 'Bank Transfer (Manual)',
-    detailDelivery: 'Transfer to the station bank account; verified manually by staff before marking paid.',
-    detailPickup: 'Transfer to the station bank account and present reference at pickup.',
+    labelDelivery: 'Credit / Debit Card',
+    labelPickup: 'Credit / Debit Card',
+    detailDelivery: 'Pay via Credit or Debit Card; verified by station staff before marking paid.',
+    detailPickup: 'Pay via Credit or Debit Card at the station counter upon pickup.',
     requiresReference: true
   }
 ]);

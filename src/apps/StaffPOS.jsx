@@ -2,6 +2,13 @@ import { useEffect, useState } from 'react';
 import { FiCheckCircle, FiMinus, FiPlus, FiSave } from 'react-icons/fi';
 import { BOTTLE_OWNERSHIP_CHOICES, bottleOptions, getUnitPrice } from './Component_Customer/orderData.js';
 import { formatMoney } from '../data/managerDemo.js';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
+
+const POS_PAYMENT_CHOICES = [
+  { id: 'Cash', label: 'Cash' },
+  { id: 'GCash', label: 'GCash' },
+  { id: 'Bank Transfer', label: 'Credit / Debit Card' }
+];
 
 const Field = ({ label, children }) => (
   <div className="mgmt-field">
@@ -216,14 +223,27 @@ export default function StaffPOS({ sale, onChange, onSave, onClear, saving = fal
 
       <div className="mgmt-card" style={{ marginTop: 12 }}>
         <Section title="3. Payment" />
-        <div className="mgmt-formgrid">
-          <Field label="Payment Method">
-            <select aria-label="Payment Method" value={sale.paymentMethod} onChange={(e) => change('paymentMethod', e.target.value)}>
-              {['Cash', 'GCash', 'Bank Transfer'].map((x) => (
-                <option key={x} value={x}>{x}</option>
-              ))}
-            </select>
-          </Field>
+        <Field label="Payment Method">
+          <div className="pos-payment-grid" role="radiogroup" aria-label="Payment Method">
+            {POS_PAYMENT_CHOICES.map((opt) => {
+              const active = sale.paymentMethod === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className={'pos-payment-pill ' + (active ? 'is-selected' : '')}
+                  onClick={() => change('paymentMethod', opt.id)}
+                >
+                  <PaymentMethodIcon method={opt.id} size={22} />
+                  <span>{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+        <div className="mgmt-formgrid" style={{ marginTop: 10 }}>
           <Field label="Payment Status">
             <select aria-label="Payment Status" value={sale.paymentStatus} onChange={(e) => change('paymentStatus', e.target.value)}>
               <option value="Paid">Paid</option>
@@ -231,8 +251,8 @@ export default function StaffPOS({ sale, onChange, onSave, onClear, saving = fal
             </select>
           </Field>
           {sale.paymentMethod !== 'Cash' && (
-            <Field label="Payment Reference (optional)">
-              <input placeholder="GCash / Bank reference number" value={sale.reference} onChange={(e) => change('reference', e.target.value)} />
+            <Field label={`${formatPaymentMethodLabel(sale.paymentMethod)} Reference (optional)`}>
+              <input placeholder="GCash / Card reference number" value={sale.reference} onChange={(e) => change('reference', e.target.value)} />
             </Field>
           )}
           <Field label="Internal Note">

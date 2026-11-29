@@ -26,6 +26,7 @@ import {
   syncNativeWidget,
   triggerHaptic
 } from '../services/nativeBridge.js';
+import { formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 import './managementWeb.css';
 import './staffOperations.css';
 
@@ -135,7 +136,7 @@ const badgeText = (o) => {
       : o.paymentMethod === 'GCash'
         ? 'GCash'
         : o.paymentMethod === 'Bank Transfer'
-          ? 'Bank'
+          ? 'Card'
           : 'COD';
   return `${pay} · ${mode}`;
 };
@@ -1581,7 +1582,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
             <div className="staffapp-sheet-row"><b>Status</b><span>{labels[detailOrder.stage] || detailOrder.stage}</span></div>
             {detailOrder.address && <div className="staffapp-sheet-info"><FiMapPin /> {detailOrder.address}</div>}
             {detailOrder.notes && <div className="staffapp-sheet-info">Notes: {detailOrder.notes}</div>}
-            <div className="staffapp-sheet-row"><b>Amount</b><span className="tnum">{detailOrder.paymentMethod || 'Cash'} · {formatMoney(detailOrder.amount)} ({detailOrder.paymentStatus || 'Unpaid'})</span></div>
+            <div className="staffapp-sheet-row"><b>Amount</b><span className="tnum">{formatPaymentMethodLabel(detailOrder.paymentMethod || 'Cash')} · {formatMoney(detailOrder.amount)} ({detailOrder.paymentStatus || 'Unpaid'})</span></div>
             {cameraOrder && (
               <div className="staffapp-proof">
                 <h3>Proof of Delivery</h3>

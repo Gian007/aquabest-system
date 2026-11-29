@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { FiArrowLeft, FiArrowRight, FiCheckCircle, FiClock, FiShoppingBag, FiTruck, FiRefreshCcw } from 'react-icons/fi';
 import { bottleOptions, calculateLineTotal, formatCustomerMoney, getPaymentMethodLabel, isDelivery } from './orderData.js';
 import { formatShortTimestamp, resolveProduct } from '../../data/managerDemo.js';
+import { PaymentMethodIcon } from '../../components/PaymentMethodIcons.jsx';
 
 function summary(items = []) {
   return items
@@ -66,7 +67,10 @@ export default function MyOrders({ orders = [], onBack, onNewOrder, onReorder })
             </div>
             <p>{summary(order.items)}</p>
             <div className="saved-order-amount-row">
-              <span>{payMethod}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <PaymentMethodIcon method={order.paymentMethod || 'Cash'} size={18} />
+                {payMethod}
+              </span>
               <strong className="tabular-money">{formatCustomerMoney(amount)}</strong>
             </div>
             <div className="saved-order-meta">

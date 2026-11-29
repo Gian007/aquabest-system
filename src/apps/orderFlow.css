@@ -37,9 +37,9 @@
 .bottle-qty button:disabled { opacity: .4; }
 .bottle-qty output { text-align: center; min-width: 20px; font-size: 15px; font-weight: 700; color: #122b59; }
 .service-choices { display: grid; gap: 9px; }
-.service-choice { display: flex; align-items: center; gap: 12px; border: 1.5px solid #dce5f0; border-radius: 13px; padding: 14px; text-align: left; background: #fff; color: #1666d5; }
-.service-choice span:nth-child(2) { flex: 1; display: grid; gap: 4px; }
-.radio-indicator { width: 18px; height: 18px; border: 2px solid #a8b7c8; border-radius: 50%; }
+.service-choice { display: flex; align-items: center; gap: 12px; border: 1.5px solid #dce5f0; border-radius: 13px; padding: 14px; text-align: left; background: #fff; color: #1666d5; min-height: 58px; }
+.service-choice > span:not(.radio-indicator):not(.payment-choice-icon) { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.radio-indicator { flex: 0 0 18px !important; width: 18px !important; height: 18px !important; display: block !important; border: 2px solid #a8b7c8; border-radius: 50%; margin-left: auto; }
 .service-choice.is-selected .radio-indicator { border: 5px solid #1666d5; }
 .order-mini-summary { padding: 18px; background: #eaf3ff; border-radius: 16px; display: grid; gap: 6px; color: #193257; }
 .order-mini-summary > span { font-size: 13px; color: #244ea3; }
@@ -82,9 +82,13 @@
 .order-mini-head span { font-size: 13px; font-weight: 700; color: #244ea3; }
 .order-mini-total { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 6px; padding-top: 10px; border-top: 1px solid #c9dff8; font-size: 14px; font-weight: 750; color: #122b59; }
 .order-mini-total strong { font-size: 18px; font-weight: 800; color: #122b59; }
-.payment-choices { display: grid; gap: 9px; }
-.payment-choice { min-height: 54px; }
-.payment-choice span:first-child { flex: 1; display: grid; gap: 4px; min-width: 0; }
+.payment-choices { display: grid; gap: 10px; }
+.payment-choice { min-height: 60px; align-items: center; }
+.payment-choice-icon { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 11px; background: #edf4ff; color: #1666d5; display: inline-grid; place-items: center; }
+.payment-choice.is-selected .payment-choice-icon { background: #1666d5; color: #ffffff; }
+.payment-choice-copy { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.payment-choice-copy strong { line-height: 1.3; }
+.payment-choice-copy small { line-height: 1.4; overflow-wrap: break-word; }
 .payment-ref-box { display: grid; gap: 6px; padding: 12px; border-radius: 12px; background: #f3f8fe; }
 .review-unit-calc { font-size: 11px; color: #244ea3; font-weight: 700; font-variant-numeric: tabular-nums; }
 .review-item-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex-shrink: 0; }

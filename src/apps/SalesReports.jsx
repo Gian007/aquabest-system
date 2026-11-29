@@ -7,6 +7,7 @@ import {
   FiTruck, FiAlertCircle
 } from 'react-icons/fi';
 import { formatMoney, formatOrderTitle } from '../data/managerDemo.js';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 import { buildSalesReportData } from '../utils/buildSalesReportData.js';
 import { buildSalesChartData } from '../utils/buildSalesChartData.js';
 import {
@@ -455,7 +456,9 @@ export default function SalesReports({
           const ch = paymentBreakdown[method] || { count: 0, recorded: 0, verified: 0 };
           return (
             <div className="owner-channel-pill" key={method}>
-              <span>{method}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                <PaymentMethodIcon method={method} size={15} /> {formatPaymentMethodLabel(method)}
+              </span>
               <strong className="tnum">{formatMoney(ch.verified)}</strong>
               <small className="tnum">{ch.count} order{ch.count === 1 ? '' : 's'} · {formatMoney(ch.recorded)} recorded</small>
             </div>
@@ -890,8 +893,9 @@ export default function SalesReports({
                 return (
                   <div key={method} style={{ marginBottom: 8 }}>
                     <div className="mgmt-row">
-                      <span className="mgmt-sub">
-                        {method} ({data.count === 1 ? '1 order' : `${data.count} orders`})
+                      <span className="mgmt-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <PaymentMethodIcon method={method} size={15} />
+                        {formatPaymentMethodLabel(method)} ({data.count === 1 ? '1 order' : `${data.count} orders`})
                       </span>
                       <strong>
                         {formatMoney(data.verified)}{' '}

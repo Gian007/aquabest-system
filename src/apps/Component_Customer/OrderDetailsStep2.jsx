@@ -1,6 +1,7 @@
 import { FiArrowLeft, FiArrowRight, FiCalendar, FiClock, FiCreditCard, FiMapPin, FiPhone, FiTag, FiTruck, FiUser } from 'react-icons/fi';
 import { CUSTOMER_PAYMENT_METHODS, isDelivery } from './orderData.js';
 import { normalizePhonePH } from '../../services/customerAuth.js';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../../components/PaymentMethodIcons.jsx';
 
 export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, verifiedPhone }) {
   const delivery = isDelivery(draft.service);
@@ -94,7 +95,7 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
 
       <div className="order-panel">
         <h2><FiCreditCard /> Payment method</h2>
-        <p className="panel-hint">Cash is collected on handover. GCash and Bank Transfers are verified manually by station staff.</p>
+        <p className="panel-hint">Cash is collected on handover. GCash and Credit / Debit Card payments are verified by station staff.</p>
         <div className="payment-choices" role="radiogroup" aria-label="Payment method">
           {CUSTOMER_PAYMENT_METHODS.map((item) => {
             const selected = paymentMethod === item.id;
@@ -107,7 +108,10 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
                 className={'service-choice payment-choice ' + (selected ? 'is-selected' : '')}
                 onClick={() => updateDraft({ paymentMethod: item.id, paymentReference: item.requiresReference ? paymentReference : '' })}
               >
-                <span>
+                <span className="payment-choice-icon" aria-hidden="true">
+                  <PaymentMethodIcon method={item.id} size={24} />
+                </span>
+                <span className="payment-choice-copy">
                   <strong>{delivery ? item.labelDelivery : item.labelPickup}</strong>
                   <small>{delivery ? item.detailDelivery : item.detailPickup}</small>
                 </span>
@@ -118,14 +122,14 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
         </div>
         {activePayment.requiresReference && (
           <div className="payment-ref-box">
-            <label htmlFor="payment-reference">{paymentMethod} reference number (optional)</label>
+            <label htmlFor="payment-reference">{formatPaymentMethodLabel(paymentMethod)} reference number (optional)</label>
             <input
               id="payment-reference"
               className="form-control"
               value={paymentReference}
               onChange={(e) => updateDraft({ paymentReference: e.target.value })}
               maxLength={80}
-              placeholder="Enter reference number if already transferred"
+              placeholder="Enter reference / approval number if already paid"
             />
           </div>
         )}
