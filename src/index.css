@@ -1182,6 +1182,18 @@ html[data-theme="dark"] .business-auth-intro {
   border-right: 1px solid #30363d;
 }
 
+html[data-theme="dark"] .business-auth-card {
+  box-shadow: 0 0 0 1px rgba(1, 4, 9, 0.4), 0 16px 40px rgba(1, 4, 9, 0.6) !important;
+}
+
+html[data-theme="dark"] .business-auth .business-auth-input input,
+html[data-theme="dark"] .business-auth .business-auth-input input:focus {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+}
+
 /* Header Chrome (#010409) & Floating Bottom Navs (#161b22) */
 html[data-theme="dark"] .mgmt-header,
 html[data-theme="dark"] .customer-header {

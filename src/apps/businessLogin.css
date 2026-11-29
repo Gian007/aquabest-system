@@ -29,7 +29,13 @@
   min-width:0;display:flex;flex-direction:column;justify-content:center;align-items:center;
   padding:55px clamp(25px,5vw,86px);gap:30px;background:#f8fbff;
 }
-.business-auth-card{width:100%;max-width:460px}
+.business-auth-card{
+  width:100%;max-width:460px;
+  padding:34px 32px 28px;
+  background:#fff;border:1px solid var(--a-border);border-radius:20px;
+  box-shadow:0 1px 2px rgba(15,35,75,.04),0 14px 36px rgba(15,35,75,.08);
+}
+.business-auth-card .business-auth-heading h2{overflow-wrap:break-word}
 .business-auth-heading{margin-bottom:34px}
 .business-auth-eyebrow{font-weight:850;font-size:11px;letter-spacing:1.8px;color:var(--a-primary)}
 .business-auth-heading h2{font-size:clamp(29px,2.4vw,38px);line-height:1.16;letter-spacing:-1px;font-weight:800;color:var(--a-navy);margin:12px 0}
@@ -38,7 +44,7 @@
 .business-auth form label{font-size:13px;font-weight:750;color:#253b5b;margin:0 0 9px}
 .business-auth-input{min-height:52px;display:flex;align-items:center;border:1px solid #cbd7e6;border-radius:12px;background:#fff;transition:border-color .2s,box-shadow .2s}
 .business-auth-input:focus-within{border-color:var(--a-primary);box-shadow:0 0 0 3px #244ea31c}
-.business-auth-input input{height:52px;width:100%;min-width:0;border:0;outline:0;padding:0 15px;background:transparent;color:#1b2f63;font-size:14px}
+.business-auth-input input{height:52px;width:100%;min-width:0;border:0;outline:0;padding:0 15px;background:transparent;color:#1b2f63;font-size:14px;border-radius:12px}
 .business-auth-input input::placeholder{color:#9aa7b9}
 .business-auth-password-label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:23px 0 9px}
 .business-auth-password-label label{margin:0!important}
@@ -67,13 +73,17 @@
   .business-auth-layout{display:block}
   .business-auth-intro{display:none}
   .business-auth-right{min-height:100dvh;padding:35px 22px;gap:30px}
-  .business-auth-mobile-brand{display:flex;align-items:center;gap:13px;flex-wrap:wrap;max-width:460px;width:100%}
+  .business-auth-mobile-brand{display:flex;align-items:center;gap:13px;flex-wrap:nowrap;max-width:460px;width:100%;padding:0 4px}
+  .business-auth-mobile-brand .business-auth-theme{margin-left:auto}
   .business-auth-mobile-brand strong{font-size:24px;color:var(--a-navy);font-weight:900;letter-spacing:-.8px}
   .business-auth-mobile-brand span{font-size:10px;font-weight:750;letter-spacing:1px;color:var(--a-primary)}
 }
 @media(max-width:480px){
   .business-auth-right{justify-content:flex-start;padding:26px 20px 32px}
-  .business-auth-heading h2{font-size:29px}
+  .business-auth-heading h2{font-size:26px}
+  .business-auth-heading{margin-bottom:26px}
+  .business-auth-card{padding:26px 20px 22px;border-radius:18px}
+  .business-auth-demo{margin-top:28px}
   .business-auth-demo-accounts button{flex-direction:column;align-items:flex-start}
 }
 @media(prefers-reduced-motion:reduce){.business-auth *{transition:none!important}}
