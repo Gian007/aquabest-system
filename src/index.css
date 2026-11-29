@@ -1182,8 +1182,10 @@ html[data-theme="dark"] .business-auth-intro {
   border-right: 1px solid #30363d;
 }
 
-html[data-theme="dark"] .business-auth-card {
-  box-shadow: 0 0 0 1px rgba(1, 4, 9, 0.4), 0 16px 40px rgba(1, 4, 9, 0.6) !important;
+html[data-theme="dark"] .business-auth .business-auth-card {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
 }
 
 html[data-theme="dark"] .business-auth .business-auth-input input,
