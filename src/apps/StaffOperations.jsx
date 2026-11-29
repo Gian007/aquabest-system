@@ -3,18 +3,29 @@ import {
   FiActivity, FiBell, FiCamera, FiCheck, FiCheckCircle, FiChevronDown, FiClipboard,
   FiDroplet, FiHome, FiLogOut, FiMapPin, FiSearch, FiShoppingCart, FiTruck, FiX,
   FiSettings, FiMenu, FiArrowUp, FiArrowDown, FiPlus, FiPackage, FiArrowRight,
-  FiTarget, FiFilter, FiTrash2, FiList, FiCheckSquare
+  FiTarget, FiFilter, FiTrash2, FiList, FiCheckSquare, FiUsers, FiShare2
 } from 'react-icons/fi';
 import logo from '../assets/AquaBest logo.png';
 import ManagementHeaderActions from './ManagementHeaderActions.jsx';
 import StaffPOS, { initialStaffSale } from './StaffPOS.jsx';
 import StaffTripWorkspace from './StaffTripWorkspace.jsx';
+import CustomerDirectory from './CustomerDirectory.jsx';
 import { saveLocalProof, getLocalProof } from './staffProofStorage.js';
 import { bottleOptions, getUnitPrice } from './Component_Customer/orderData.js';
-import { AQUABEST_PRODUCTS, formatMoney, formatOrderTitle, formatShortTimestamp, resolveProduct } from '../data/managerDemo.js';
+import { AQUABEST_PRODUCTS, INITIAL_LENT_ASSETS, formatMoney, formatOrderTitle, formatShortTimestamp, resolveProduct } from '../data/managerDemo.js';
 import { STAFF_DEMO_KEYS, loadStaffDemo, saveStaffDemo } from '../services/staffDemoAdapter.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
 import { useSmartScrollNav } from '../hooks/useSmartScrollNav.js';
+import {
+  cancelRefillOverdueWarning,
+  consumeLaunchTarget,
+  fireBatchCutoffWarning,
+  fireTaskAssignedNotification,
+  scheduleRefillOverdueWarning,
+  shareReceipt,
+  syncNativeWidget,
+  triggerHaptic
+} from '../services/nativeBridge.js';
 import './managementWeb.css';
 import './staffOperations.css';
 
@@ -207,6 +218,10 @@ export default function StaffOperations({ onLogout, staffSession }) {
   const cameraRef = useRef(null);
   const galleryRef = useRef(null);
   const touchStart = useRef(null);
+  const seenAssignmentsRef = useRef(new Set());
+  const batchWarnedRef = useRef(new Set());
+  const overdueWarnedRef = useRef(new Set());
+  const [lentAssets, setLentAssets] = useState(INITIAL_LENT_ASSETS);
 
   useEffect(() => {
     if (!isApiMode && !saveStaffDemo(STORE_KEY, orders)) setNotice('Browser storage is unavailable; changes may not persist.');
@@ -218,9 +233,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
     const syncFromApi = async () => {
       try {
         const ws = await managementDataAdapter.loadWorkspace();
+        if (Array.isArray(ws?.lentAssets)) setLentAssets(ws.lentAssets);
         if (!Array.isArray(ws?.orders)) return;
         setOrders((prev) => {
           const localById = new Map(prev.map((o) => [o.id, o]));
+          const isFirstLoad = seenAssignmentsRef.current.size === 0 && prev.length === 0;
           return ws.orders.map((o) => {
             const existing = localById.get(o.id);
             const isWalkIn = o.source === 'Walk-in' || o.service === 'Walk-in';
@@ -254,6 +271,19 @@ export default function StaffOperations({ onLogout, staffSession }) {
                 : ['collectionClaimed', 'collectionTransit', 'delivery'].includes(resolvedStage)
                   ? (existing?.claimedBy || currentStaffId)
                   : null;
+
+            const isAssignedToMe =
+              assignedStaff &&
+              (assignedStaff.toLowerCase() === currentStaffId.toLowerCase() || assignedStaff === 'Staff A') &&
+              !['walkin_completed', 'delivered', 'picked', 'failed'].includes(resolvedStage);
+            const assignKey = `${o.id}:${assignedStaff}:${resolvedStage}`;
+            if (isAssignedToMe && !seenAssignmentsRef.current.has(assignKey)) {
+              seenAssignmentsRef.current.add(assignKey);
+              if (!isFirstLoad) {
+                fireTaskAssignedNotification({ ...o, stage: resolvedStage });
+                notify(`New task assigned to you: ${formatOrderTitle(o.customer, o.id)}`);
+              }
+            }
 
             return {
               ...(existing || {}),
@@ -337,6 +367,68 @@ export default function StaffOperations({ onLogout, staffSession }) {
   useEffect(() => {
     const id = setInterval(() => setClock(Date.now()), 60000);
     return () => clearInterval(id);
+  }, []);
+
+  // Keep Android Business Home Screen Widget updated + monitor 15-min overdue refills & Batch 1 / Batch 2 cutoff windows
+  useEffect(() => {
+    const pendingRefillsCount = orders.filter((o) => o.stage === 'pending' || o.stage === 'refilling').length;
+    const readyDeliveryCount = orders.filter((o) => o.stage === 'ready').length;
+    const todayDate = localToday();
+    const todaySalesAmt = orders
+      .filter((o) => (o.stage === 'walkin_completed' || o.stage === 'delivered' || o.stage === 'picked') && (!o.createdAtISO || o.createdAtISO.startsWith(todayDate)))
+      .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    syncNativeWidget({
+      pendingRefills: pendingRefillsCount,
+      readyDelivery: readyDeliveryCount,
+      todaySales: formatMoney(todaySalesAmt)
+    });
+
+    // Check active refills claimed > 15 minutes ago
+    orders
+      .filter((o) => o.stage === 'refilling' && o.refillClaimedAtMS)
+      .forEach((o) => {
+        const mins = Math.floor((clock - o.refillClaimedAtMS) / 60000);
+        if (mins >= 15 && !overdueWarnedRef.current.has(o.id)) {
+          overdueWarnedRef.current.add(o.id);
+          const warnMsg = `Refill Overdue (15m+): ${formatOrderTitle(o.customer, o.id)} — finish sealing soon.`;
+          setNotice(warnMsg);
+          notify(warnMsg);
+          triggerHaptic('warning');
+        }
+      });
+
+    // Batch 1 (9:00–11:00 AM) & Batch 2 (1:00–4:00 PM) cutoff warnings 15–20 mins before dispatch
+    if (pendingRefillsCount > 0) {
+      const nowDate = new Date(clock);
+      const minsOfDay = nowDate.getHours() * 60 + nowDate.getMinutes();
+      const dayKey = nowDate.toLocaleDateString('en-CA');
+      if (minsOfDay >= 8 * 60 + 40 && minsOfDay <= 9 * 60 + 5 && !batchWarnedRef.current.has(`b1-${dayKey}`)) {
+        batchWarnedRef.current.add(`b1-${dayKey}`);
+        fireBatchCutoffWarning('Batch 1 (9:00 AM)', pendingRefillsCount);
+        notify(`Batch 1 dispatch soon: ${pendingRefillsCount} order(s) still need refilling!`);
+      }
+      if (minsOfDay >= 12 * 60 + 40 && minsOfDay <= 13 * 60 + 5 && !batchWarnedRef.current.has(`b2-${dayKey}`)) {
+        batchWarnedRef.current.add(`b2-${dayKey}`);
+        fireBatchCutoffWarning('Batch 2 (1:00 PM)', pendingRefillsCount);
+        notify(`Batch 2 dispatch soon: ${pendingRefillsCount} order(s) still need refilling!`);
+      }
+    }
+  }, [orders, clock]);
+
+  // Handle "+ Quick Walk-in POS" deep link from Android Home Screen Widget
+  useEffect(() => {
+    const handleTarget = (target) => {
+      if (target === 'page:pos') {
+        setPage('pos');
+        setDetail(null);
+        window.scrollTo(0, 0);
+      }
+    };
+    const pending = consumeLaunchTarget();
+    if (pending) handleTarget(pending);
+    const onEvent = (e) => handleTarget(e.detail);
+    window.addEventListener('aquabest:launchTarget', onEvent);
+    return () => window.removeEventListener('aquabest:launchTarget', onEvent);
   }, []);
 
   const setWidget = (id, enabled) => setSettings((prev) => ({ ...prev, widgets: prev.widgets.map((w) => (w.id === id ? { ...w, enabled } : w)) }));
@@ -448,6 +540,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
         setSale(initialStaffSale());
         window.scrollTo({ top: 0, behavior: 'smooth' });
         const msg = `Walk-in sale ${orderId} completed (${formatMoney(amount)} · ${sale.paymentMethod}) — live sales & stock updated.`;
+        triggerHaptic('success');
         setNotice(msg);
         notify(msg);
       } else {
@@ -579,7 +672,16 @@ export default function StaffOperations({ onLogout, staffSession }) {
   };
 
   const claimRefill = (id) => {
-    update([id], { stage: 'refilling', claimedBy: currentStaffId, refillClaimedAt: now() }, 'Refill task added to My Tasks.');
+    const targetOrder = orders.find((o) => o.id === id);
+    update([id], { stage: 'refilling', claimedBy: currentStaffId, refillClaimedAt: now(), refillClaimedAtMS: Date.now() }, 'Refill task added to My Tasks (15m reminder active).');
+    triggerHaptic('medium');
+    if (targetOrder) {
+      scheduleRefillOverdueWarning(targetOrder, 15, (warnMsg) => {
+        setNotice(warnMsg);
+        notify(warnMsg);
+        triggerHaptic('warning');
+      });
+    }
     if (isApiMode) {
       managementDataAdapter.updateOrder(id, { status: 'Preparing', assigned: currentStaffId }).catch(() => {});
     }
@@ -587,6 +689,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
   const completeRefill = (id) => {
     const o = orders.find((v) => v.id === id);
     if (!o) return;
+    cancelRefillOverdueWarning(id);
+    overdueWarnedRef.current.delete(id);
+    triggerHaptic('success');
     update(
       [id],
       { stage: o.service === 'Pickup' ? 'pickup' : 'ready', claimedBy: null, refilledBy: currentStaffId, refillCompletedAt: now(), refillCompletedAtISO: new Date().toISOString() },
@@ -760,7 +865,8 @@ export default function StaffOperations({ onLogout, staffSession }) {
       queue: 'Operations Queue',
       tasks: 'My Tasks',
       history: 'Completed History',
-      pos: 'Station POS',
+      pos: 'POS · Sales & Order Encoding',
+      customers: 'Customers & Borrowed Bottles',
       more: 'More',
       settings: 'Customize Dashboard',
       notifications: 'Notifications'
@@ -1220,11 +1326,14 @@ export default function StaffOperations({ onLogout, staffSession }) {
 
         {page === 'pos' && <StaffPOS sale={sale} onChange={setSale} onSave={saveSale} onClear={() => setSale(initialStaffSale())} saving={savingSale} />}
 
+        {page === 'customers' && <CustomerDirectory orders={orders} lentAssets={lentAssets} />}
+
         {page === 'more' && (
           <div className="staffapp-more">
+            <button type="button" onClick={() => show('customers')}><FiUsers /> <span><strong>Customers &amp; Borrowed Bottles</strong><small>Customer profiles, order history &amp; Bottle IDs</small></span></button>
             <button type="button" onClick={() => show('settings')}><FiSettings /> <span><strong>Customize Dashboard</strong><small>Widgets and Quick POS items</small></span></button>
             <button type="button" onClick={() => show('history')}><FiActivity /> <span><strong>Completed History</strong><small>Walk-in receipts, pickups &amp; deliveries</small></span></button>
-            <button type="button" onClick={() => show('notifications')}><FiBell /> <span><strong>Notifications</strong><small>Station operational updates</small></span></button>
+            <button type="button" onClick={() => show('notifications')}><FiBell /> <span><strong>Notifications</strong><small>Task alerts, 15m overdue &amp; batch warnings</small></span></button>
             <button type="button" onClick={onLogout}><FiLogOut /> <span><strong>Log Out</strong><small>Exit business workspace</small></span></button>
           </div>
         )}
@@ -1392,7 +1501,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
 
       <nav className={'staffapp-bottom' + (bottomNavVisible ? '' : ' is-hidden')} aria-label="Staff navigation">
         {[['home', 'Home', FiHome], ['queue', 'Queues', FiDroplet], ['tasks', 'My Tasks', FiClipboard], ['pos', 'POS', FiShoppingCart], ['more', 'More', FiMenu]].map(([id, label, Icon]) => (
-          <button type="button" key={id} className={page === id || (id === 'more' && ['settings', 'history', 'notifications'].includes(page)) ? 'active' : ''} onClick={() => show(id)}>
+          <button type="button" key={id} className={page === id || (id === 'more' && ['settings', 'history', 'notifications', 'customers'].includes(page)) ? 'active' : ''} onClick={() => show(id)}>
             <span className="staffapp-nav-icon">
               <Icon />
               {id === 'tasks' && mine.length > 0 && <em>{compactCount(mine.length)}</em>}
@@ -1495,6 +1604,17 @@ export default function StaffOperations({ onLogout, staffSession }) {
             {detailOrder.stage === 'delivered' && detailOrder.proofStorage === 'indexeddb' && (
               <button type="button" className="staffapp-secondary" onClick={() => viewLocalProof(detailOrder.id)}>View saved proof photo</button>
             )}
+            <button
+              type="button"
+              className="staffapp-secondary"
+              style={{ width: '100%', marginTop: 8 }}
+              onClick={async () => {
+                const ok = await shareReceipt(detailOrder, orderItems(detailOrder));
+                setNotice(ok ? `Receipt shared / copied for ${formatOrderTitle(detailOrder.customer, detailOrder.id)}.` : 'Receipt ready.');
+              }}
+            >
+              <FiShare2 /> Share Receipt
+            </button>
           </section>
         </div>
       )}

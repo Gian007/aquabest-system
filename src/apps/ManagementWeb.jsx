@@ -3,7 +3,7 @@ import {
   FiHome, FiMonitor, FiClipboard, FiMenu, FiDroplet, FiTruck,
   FiPackage, FiCreditCard, FiBarChart2, FiUsers, FiPlus, FiMinus, FiArrowRight,
   FiCheckCircle, FiClock, FiX, FiAlertTriangle, FiActivity,
-  FiEdit3, FiSave, FiLogOut, FiBell
+  FiEdit3, FiSave, FiLogOut, FiBell, FiShare2
 } from 'react-icons/fi';
 import PesoIcon from '../components/PesoIcon.jsx';
 import logo from '../assets/AquaBest logo.png';
@@ -24,10 +24,13 @@ import { useSmartScrollNav } from '../hooks/useSmartScrollNav.js';
 import ManagementHeaderActions from './ManagementHeaderActions.jsx';
 import ManagementNotifications from './ManagementNotifications.jsx';
 import { managementDataAdapter, loadDemoWorkspace } from '../services/managementDataAdapter.js';
+import { consumeLaunchTarget, shareReceipt, syncNativeWidget, triggerHaptic } from '../services/nativeBridge.js';
 import OwnerOperations from './OwnerOperations.jsx';
 import SalesReports from './SalesReports.jsx';
 import ManagerSimplified from './ManagerSimplified.jsx';
 import ManagerDeliveryVerification from './ManagerDeliveryVerification.jsx';
+import BottleIdTracker from './BottleIdTracker.jsx';
+import CustomerDirectory from './CustomerDirectory.jsx';
 import './managementWeb.css';
 
 const managerModules = [
@@ -35,10 +38,11 @@ const managerModules = [
   ['pos', 'POS', FiMonitor],
   ['queue', 'Operations Queue', FiClipboard],
   ['orders', 'Orders', FiClipboard],
+  ['customers', 'Customers', FiUsers],
   ['collections', 'Trips & Pickups', FiTruck],
   ['verification', 'Order Verification', FiCheckCircle],
   ['remittance', 'Cash Remittance', PesoIcon],
-  ['inventory', 'Inventory & Lent', FiPackage],
+  ['inventory', 'Inventory & Bottles', FiPackage],
   ['payments', 'Payments', FiCreditCard],
   ['reports', 'Sales Reports', FiBarChart2],
   ['staff', 'Staff Monitoring', FiUsers]
@@ -48,13 +52,14 @@ const ownerModules = [
   ['dashboard', 'Dashboard', FiHome],
   ['reports', 'Sales Reports', FiBarChart2],
   ['employees', 'Employees & Access', FiUsers],
+  ['customers', 'Customers', FiUsers],
   ['products', 'Products & Services', FiPackage],
   ['queue', 'Operations Queue', FiClipboard],
   ['orders', 'Orders', FiClipboard],
   ['pos', 'POS', FiMonitor],
   ['collections', 'Trips & Pickups', FiTruck],
   ['remittance', 'Cash Remittance', PesoIcon],
-  ['inventory', 'Inventory & Lent', FiPackage],
+  ['inventory', 'Inventory & Bottles', FiPackage],
   ['payments', 'Payments', PesoIcon],
   ['approvals', 'Verification', FiCreditCard],
   ['staff', 'Staff Monitoring', FiUsers],
@@ -221,6 +226,37 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
     return () => clearTimeout(timer);
   }, [notification]);
 
+  // Keep Android Business Home Screen Widget updated with live station metrics
+  useEffect(() => {
+    const todayDate = today();
+    const pendingRefills = orders.filter((o) => o.source !== 'Walk-in' && ['Confirmed', 'Preparing'].includes(o.status)).length;
+    const readyDelivery = orders.filter((o) => o.source !== 'Walk-in' && o.status === 'Ready').length;
+    const todaySalesAmt = orders
+      .filter((o) => o.date === todayDate && o.status !== 'Cancelled' && (o.paymentStatus === 'Paid' || ['Completed', 'Delivered'].includes(o.status)))
+      .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    syncNativeWidget({
+      pendingRefills,
+      readyDelivery,
+      todaySales: formatMoney(todaySalesAmt)
+    });
+  }, [orders]);
+
+  // Handle "+ Quick Walk-in POS" tap from Android Business Home Screen Widget
+  useEffect(() => {
+    const handleTarget = (target) => {
+      if (target === 'page:pos') {
+        setPage('pos');
+        setSelected(null);
+        window.scrollTo(0, 0);
+      }
+    };
+    const pending = consumeLaunchTarget();
+    if (pending) handleTarget(pending);
+    const onEvent = (e) => handleTarget(e.detail);
+    window.addEventListener('aquabest:launchTarget', onEvent);
+    return () => window.removeEventListener('aquabest:launchTarget', onEvent);
+  }, []);
+
   const go = (p) => {
     setPage(p);
     setSelected(null);
@@ -309,6 +345,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
           ? `Walk-in sale ${res.order?.id || ''} completed (${formatMoney(selectedTotal)}) — sales dashboard updated immediately.`
           : `Order ${res.order?.id || ''} saved and queued for ${sale.service}.`
       );
+      triggerHaptic('success');
       setSale(initialSale());
       setFilter('All');
       go('orders');
@@ -493,13 +530,13 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             <img src={logo} alt="AquaBest" />
             <span className="mgmt-brand-label">
               <small>Milan Residenze Station</small>
-              <strong style={{ fontSize: 12, color: '#1b2f63' }}>{isOwner ? 'Super Admin' : 'Manager'}</strong>
+              <strong style={{ fontSize: 12, color: '#1b2f63' }}>{isOwner ? 'Owner / Admin' : 'Manager'}</strong>
             </span>
           </button>
           <div className="mgmt-header-end">
             <ManagementHeaderActions
-              name={isOwner ? 'Super Admin' : 'Manager'}
-              roleLabel={isOwner ? 'Super Admin' : 'Manager'}
+              name={isOwner ? 'Owner / Admin' : 'Manager'}
+              roleLabel={isOwner ? 'Owner / Admin' : 'Manager'}
               unreadCount={unreadAlertsCount}
               notices={popupNotices}
               popupOpen={notifOpen}
@@ -533,13 +570,14 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                 <small>
                   {({
                     dashboard: 'Daily operations overview',
-                    pos: 'Walk-in counter and phone orders',
+                    pos: 'Sales & order encoding (Walk-in / Phone)',
                     queue: 'Refill, collection & delivery workflow',
                     orders: 'Review, assign & confirm orders',
+                    customers: 'Customer profiles, history & borrowed bottles',
                     collections: 'Trips, stops & bottle collections',
                     verification: 'Verify delivery outcomes & proofs',
                     remittance: 'Count & verify COD cash handovers',
-                    inventory: 'Bottle stock, lent gallons & Ayala dispensers',
+                    inventory: 'Bottle IDs, stock & Ayala dispensers',
                     payments: 'Multi-channel collections & balances',
                     reports: 'Revenue, expenses, net profit & PDF',
                     staff: 'Staff workload & activity',
@@ -608,10 +646,14 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             />
           )}
 
+          {page === 'customers' && (
+            <CustomerDirectory orders={orders} lentAssets={lentAssets} />
+          )}
+
           {page === 'pos' && (
             <>
               <Heading
-                kicker="Counter & manual encoding"
+                kicker="Sales & Order Encoding Module"
                 title="New POS Sale"
                 subtitle="Walk-in counter sales complete immediately; Messenger and Phone orders route into operations."
               />
@@ -804,6 +846,8 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                 <button type="button" className="mgmt-btn secondary" onClick={() => { setAssetError(''); setAssetDraft(blankAsset()); setAssetOpen(true); }}><FiPlus /> Assign Lent Gallon / Dispenser</button>
               </div>
 
+              <BottleIdTracker onNotice={setNotification} />
+
               <Section title="Lent Gallons &amp; Ayala Commercial Dispensers" />
               {lentAssets.map((a) => (
                 <article className="mgmt-card mgmt-order" key={a.id}>
@@ -923,10 +967,11 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                       <small>
                         {({
                           orders: 'Order queue & customer confirmations',
+                          customers: 'Customer profiles, history & borrowed bottles',
                           verification: 'Review delivery outcomes & proofs',
                           collections: 'Trips, stops & collected gallons',
                           remittance: 'Verify COD cash handovers',
-                          inventory: 'Container stock, lent gallons & dispensers',
+                          inventory: 'Unique Bottle IDs, stock & dispensers',
                           payments: 'Cash, GCash & Bank Transfer balances',
                           reports: 'Sales, expenses, net profit & PDF',
                           staff: 'Personnel workload & history'
@@ -1067,6 +1112,17 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                       <FiCreditCard /> Mark Payment Paid
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="mgmt-btn full secondary"
+                    style={{ marginTop: 9 }}
+                    onClick={async () => {
+                      const shared = await shareReceipt(current, orderSummary(current.items));
+                      setNotification(shared ? `Receipt shared / copied for ${formatOrderTitle(current.customer, current.id)}.` : 'Receipt ready.');
+                    }}
+                  >
+                    <FiShare2 /> Share Receipt
+                  </button>
                 </>
               )
             )}

@@ -1,5 +1,6 @@
 package com.aquabest.fairview;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,10 +18,13 @@ import java.util.Locale;
 public class MainActivity extends BridgeActivity {
     private int lastTopDp = 0;
     private int lastBottomDp = 0;
+    private String pendingLaunchTarget = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(WidgetBridgePlugin.class);
         super.onCreate(savedInstanceState);
+        captureLaunchTarget(getIntent());
 
         // True full-screen edge-to-edge behind camera cutout & status/navigation bars
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -62,11 +66,46 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        captureLaunchTarget(intent);
+        dispatchLaunchTarget();
+    }
+
+    @Override
     public void onResume() {
         super.onResume();
         if (getBridge() != null && getBridge().getWebView() != null) {
-            getBridge().getWebView().postDelayed(this::injectSafeAreaCss, 350);
+            getBridge().getWebView().postDelayed(() -> {
+                injectSafeAreaCss();
+                dispatchLaunchTarget();
+            }, 400);
         }
+    }
+
+    private void captureLaunchTarget(Intent intent) {
+        if (intent == null) return;
+        String page = intent.getStringExtra("aquabest_target_page");
+        String action = intent.getStringExtra("aquabest_target_action");
+        if (page != null && !page.isEmpty()) {
+            pendingLaunchTarget = "page:" + page;
+        } else if (action != null && !action.isEmpty()) {
+            pendingLaunchTarget = "action:" + action;
+        }
+    }
+
+    private void dispatchLaunchTarget() {
+        if (pendingLaunchTarget == null || getBridge() == null) return;
+        WebView webView = getBridge().getWebView();
+        if (webView == null) return;
+        final String target = pendingLaunchTarget.replace("'", "");
+        pendingLaunchTarget = null;
+        final String js =
+            "(function(){try{sessionStorage.setItem('aquabest_launch_target','" + target +
+            "');window.dispatchEvent(new CustomEvent('aquabest:launchTarget',{detail:'" + target +
+            "'}));}catch(e){}})();";
+        webView.post(() -> webView.evaluateJavascript(js, null));
     }
 
     private void injectSafeAreaCss() {

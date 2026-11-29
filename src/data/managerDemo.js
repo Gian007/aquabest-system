@@ -261,6 +261,22 @@ export const INITIAL_LENT_ASSETS = [
   }
 ];
 
+// Unique store-owned Bottle IDs implementing the 7-stage container lifecycle + per-unit COGS
+export const INITIAL_BOTTLE_UNITS = [
+  { id: 'AB-BTL-001', productId: 'purified_round5', label: 'Purified 5 Gal (Round)', unitCost: 95, status: 'With Customer', customer: 'Liza Navarro', gallonLabel: 'T9-111', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-002', productId: 'purified_round5', label: 'Purified 5 Gal (Round)', unitCost: 95, status: 'With Customer', customer: 'Liza Navarro', gallonLabel: 'T9-111', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-003', productId: 'ayala_commercial5', label: 'Ayala Commercial 5 Gal', unitCost: 95, status: 'With Customer', customer: 'Ayala Fairview — BDO Branch', gallonLabel: 'Ayala — BDO', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-004', productId: 'ayala_commercial5', label: 'Ayala Commercial 5 Gal', unitCost: 95, status: 'With Customer', customer: 'Ayala Fairview — BDO Branch', gallonLabel: 'Ayala — BDO', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-005', productId: 'ayala_commercial5', label: 'Ayala Commercial 5 Gal', unitCost: 95, status: 'With Customer', customer: 'Ayala Fairview — Chowking', gallonLabel: 'Ayala — Chowking', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-006', productId: 'alkaline5', label: 'Alkaline 5 Gal', unitCost: 105, status: 'Available', customer: '', gallonLabel: 'Station Rack A', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-007', productId: 'purified_slim5', label: 'Purified 5 Gal (Slim)', unitCost: 95, status: 'Available', customer: '', gallonLabel: 'Station Rack B', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-008', productId: 'ayala_commercial5', label: 'Ayala Commercial 5 Gal', unitCost: 95, status: 'Returned', customer: 'Ayala Fairview — Mabini Clinic', gallonLabel: 'Ayala — Mabini Clinic', updatedAt: '2026-11-28' },
+  { id: 'AB-BTL-009', productId: 'purified_round5', label: 'Purified 5 Gal (Round)', unitCost: 95, status: 'For Refill', customer: 'Grace Soriano', gallonLabel: 'Blk 4 Lot 12, Milan Residenze', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-010', productId: 'purified_slim5', label: 'Purified 5 Gal (Slim)', unitCost: 95, status: 'Damaged', customer: '', gallonLabel: 'Station Quarantine', updatedAt: '2026-11-26' },
+  { id: 'AB-BTL-011', productId: 'alkaline5', label: 'Alkaline 5 Gal', unitCost: 105, status: 'Sold', customer: 'Walk-in Customer', gallonLabel: 'Walk-in Counter', updatedAt: '2026-11-29' },
+  { id: 'AB-BTL-012', productId: 'purified_round5', label: 'Purified 5 Gal (Round)', unitCost: 95, status: 'Lost', customer: 'Unreturned Unit', gallonLabel: 'T4-210', updatedAt: '2026-11-20' }
+];
+
 export const formatMoney = amount =>
   '₱' + Number(amount || 0).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 

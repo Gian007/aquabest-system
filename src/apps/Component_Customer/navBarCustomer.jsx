@@ -3,6 +3,7 @@ import { RxHamburgerMenu, RxCross2 } from 'react-icons/rx';
 import { FiCheckCircle, FiLogOut, FiShield, FiShoppingCart } from 'react-icons/fi';
 import logo from '../../assets/AquaBest logo.png';
 import { useSmartScrollNav } from '../../hooks/useSmartScrollNav.js';
+import ThemeToggle from '../../components/ThemeToggle.jsx';
 
 export default function NavBarCustomer({
   customer,
@@ -12,7 +13,8 @@ export default function NavBarCustomer({
   onVerifyEmail,
   onSignOut,
   page = 'home',
-  ongoingCount = 0
+  ongoingCount = 0,
+  isCustomerOnlyApk = false
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const navVisible = useSmartScrollNav(isOpen, page);
@@ -27,7 +29,8 @@ export default function NavBarCustomer({
         <button type="button" className="logo-button" onClick={() => go(onHome)} aria-label="AquaBest home">
           <img src={logo} alt="AquaBest" className="customer-logo" />
         </button>
-        <div className="d-flex align-items-center gap-2">
+        <div className="d-flex align-items-center gap-1">
+          <ThemeToggle className="icon-button" />
           <button
             type="button"
             className={'icon-button customer-cart-btn ' + (page === 'orders' ? 'active-icon' : '')}
@@ -72,7 +75,9 @@ export default function NavBarCustomer({
             <button type="button" onClick={() => go(onVerifyEmail)}>Verify Email Address</button>
           )}
           <a href="tel:09994544981" onClick={() => setIsOpen(false)}>Call AquaBest Milan Residenze</a>
-          <a href="?view=business" onClick={() => setIsOpen(false)}>Station Staff / Business Portal</a>
+          {!isCustomerOnlyApk && (
+            <a href="?view=business" onClick={() => setIsOpen(false)}>Station Staff / Business Portal</a>
+          )}
           {onSignOut && (
             <button type="button" className="customer-menu-signout" onClick={() => go(onSignOut)}>
               <FiLogOut /> Sign Out

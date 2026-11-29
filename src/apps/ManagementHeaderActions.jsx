@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { FiArrowRight, FiBell, FiCheckCircle, FiCheckSquare, FiInbox, FiX } from 'react-icons/fi';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 
 // Shared header actions with floating pop-up notification panel for Owner/Admin, Manager, and Staff.
 export default function ManagementHeaderActions({
@@ -48,6 +49,7 @@ export default function ManagementHeaderActions({
         <span className="mgmt-role-dot" aria-hidden="true" />
         <span className="mgmt-role-chip-label">{roleLabel || name}</span>
       </div>
+      <ThemeToggle className="mgmt-icobtn" />
       <button
         type="button"
         className={'mgmt-icobtn' + (popupOpen ? ' active' : '')}

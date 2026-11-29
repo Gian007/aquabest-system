@@ -1026,6 +1026,289 @@ button:active:not(:disabled) {
   box-shadow: 0 2px 6px rgba(22, 102, 213, 0.35);
 }
 
+/* ============================================================================
+   Theme Toggle Button, Customer Directory History & Bottle Tracker
+   ============================================================================ */
+.ab-theme-toggle {
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  cursor: pointer;
+}
+
+.business-auth-theme {
+  margin-left: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #edf4ff;
+  color: var(--ab-navy);
+}
+
+.ab-cust-history {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(27, 47, 99, 0.1);
+}
+
+.ab-bottle-tracker {
+  margin: 22px 0;
+  padding-top: 18px;
+  border-top: 1px solid rgba(27, 47, 99, 0.11);
+}
+
+/* ============================================================================
+   AquaBest Dark Mode (Full Native Light & Dark Theme Support)
+   ============================================================================ */
+html[data-theme="dark"] {
+  --ab-navy: #e2eeff;
+  --ab-navy-mid: #93c5fd;
+  --ab-blue: #3b82f6;
+  --ab-aqua: #38bdf8;
+  --ab-aqua-soft: rgba(56, 189, 248, 0.16);
+  --ab-surface: #0b1528;
+  --ab-card: #12213d;
+  --ab-border: rgba(148, 163, 184, 0.2);
+  --ab-ink: #f1f5f9;
+  --ab-muted: #94a3b8;
+  --ab-emerald: #34d399;
+  --ab-emerald-bg: rgba(16, 185, 129, 0.16);
+  --ab-amber: #fbbf24;
+  --ab-amber-bg: rgba(245, 158, 11, 0.16);
+  --ab-danger: #f87171;
+  --ab-danger-bg: rgba(239, 68, 68, 0.16);
+  --ab-shadow-card: 0 6px 20px rgba(2, 6, 23, 0.42), 0 1px 3px rgba(2, 6, 23, 0.3);
+  --ab-shadow-elevated: 0 18px 46px rgba(2, 6, 23, 0.65);
+  color-scheme: dark;
+}
+
+html[data-theme="dark"] body,
+html[data-theme="dark"] .mgmt,
+html[data-theme="dark"] .staffapp,
+html[data-theme="dark"] .customer-site,
+html[data-theme="dark"] .onboarding-shell,
+html[data-theme="dark"] .business-auth {
+  background: #0b1528 !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .mgmt-header,
+html[data-theme="dark"] .customer-header {
+  background: rgba(11, 21, 40, 0.92) !important;
+  border-bottom-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+html[data-theme="dark"] .mgmt-brand-label strong,
+html[data-theme="dark"] .mgmt-heading h1,
+html[data-theme="dark"] .mgmt-section-title h2,
+html[data-theme="dark"] .mgmt-stat strong,
+html[data-theme="dark"] .mgmt-row-title,
+html[data-theme="dark"] .ab-order-title,
+html[data-theme="dark"] .owner-dash h1,
+html[data-theme="dark"] .owner-dash h2,
+html[data-theme="dark"] .owner-finance-card strong,
+html[data-theme="dark"] .owner-gallon-card strong,
+html[data-theme="dark"] .owner-kpi-card strong,
+html[data-theme="dark"] .owner-channel-pill strong,
+html[data-theme="dark"] .owner-tx-info strong,
+html[data-theme="dark"] .owner-tx-amount strong,
+html[data-theme="dark"] .sales-header h1,
+html[data-theme="dark"] .sales-kpi-amount,
+html[data-theme="dark"] .sales-chart-title,
+html[data-theme="dark"] .sales-summary-value,
+html[data-theme="dark"] .sales-accordion-text strong,
+html[data-theme="dark"] .sales-tx-row-info strong,
+html[data-theme="dark"] .sales-tx-row-amount strong,
+html[data-theme="dark"] .staffapp-title h1,
+html[data-theme="dark"] .staffapp-widget h2,
+html[data-theme="dark"] .staffapp-stats button b,
+html[data-theme="dark"] .staffapp-more strong,
+html[data-theme="dark"] .manager-control-title h1,
+html[data-theme="dark"] .manager-control h2,
+html[data-theme="dark"] .manager-control-metric strong,
+html[data-theme="dark"] .section-title,
+html[data-theme="dark"] .product-card h3,
+html[data-theme="dark"] .bulk-card h2,
+html[data-theme="dark"] .order-page-heading h1,
+html[data-theme="dark"] .business-auth-card h2,
+html[data-theme="dark"] .onboarding-card h1,
+html[data-theme="dark"] .mgmt-sheet-head h2,
+html[data-theme="dark"] .staffapp-sheet-head h2,
+html[data-theme="dark"] .mgmt-notif-pop-title {
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .mgmt-card,
+html[data-theme="dark"] .mgmt-stat,
+html[data-theme="dark"] .mgmt-sidebar,
+html[data-theme="dark"] .mgmt-sidebtn,
+html[data-theme="dark"] .mgmt-more button,
+html[data-theme="dark"] .mgmt-quick,
+html[data-theme="dark"] .mgmt-sheet,
+html[data-theme="dark"] .mgmt-notif-popover,
+html[data-theme="dark"] .owner-finance-card,
+html[data-theme="dark"] .owner-gallon-card,
+html[data-theme="dark"] .owner-kpi-card,
+html[data-theme="dark"] .owner-attention-item,
+html[data-theme="dark"] .owner-tx-row,
+html[data-theme="dark"] .owner-chart-box,
+html[data-theme="dark"] .owner-channel-pill,
+html[data-theme="dark"] .sales-kpi-card,
+html[data-theme="dark"] .sales-chart-card,
+html[data-theme="dark"] .sales-accordion,
+html[data-theme="dark"] .sales-accordion-header,
+html[data-theme="dark"] .sales-inner-card,
+html[data-theme="dark"] .sales-download-dropdown,
+html[data-theme="dark"] .staffapp-panel,
+html[data-theme="dark"] .staffapp-order,
+html[data-theme="dark"] .staffapp-sheet,
+html[data-theme="dark"] .staffapp-filter-sheet,
+html[data-theme="dark"] .staffapp-notification-popover,
+html[data-theme="dark"] .staffapp-category-menu,
+html[data-theme="dark"] .staffapp-more > button,
+html[data-theme="dark"] .staffapp-task-mini,
+html[data-theme="dark"] .staffapp-trip-stop,
+html[data-theme="dark"] .staffapp-trip-panel,
+html[data-theme="dark"] .staffapp-dispatch-panel,
+html[data-theme="dark"] .manager-control-panel,
+html[data-theme="dark"] .manager-control-metric,
+html[data-theme="dark"] .manager-control-actions button,
+html[data-theme="dark"] .manager-simple-sheet,
+html[data-theme="dark"] .product-card,
+html[data-theme="dark"] .bulk-card,
+html[data-theme="dark"] .order-panel,
+html[data-theme="dark"] .why-care-card,
+html[data-theme="dark"] .business-auth-card,
+html[data-theme="dark"] .onboarding-card,
+html[data-theme="dark"] .customer-menu {
+  background: #12213d !important;
+  border-color: rgba(148, 163, 184, 0.18) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .mgmt-bottom,
+html[data-theme="dark"] .staffapp-bottom {
+  background: rgba(15, 29, 54, 0.96) !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+}
+
+html[data-theme="dark"] .mgmt-bottom button.active,
+html[data-theme="dark"] .staffapp-bottom button.active,
+html[data-theme="dark"] .mgmt-sidebtn.active,
+html[data-theme="dark"] .mgmt-sidebtn:hover {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #60a5fa !important;
+}
+
+html[data-theme="dark"] .mgmt-icobtn,
+html[data-theme="dark"] .icon-button,
+html[data-theme="dark"] .mgmt-role-chip,
+html[data-theme="dark"] .business-auth-theme,
+html[data-theme="dark"] .mgmt-header-logout {
+  background: #182b4d !important;
+  border-color: rgba(148, 163, 184, 0.2) !important;
+  color: #e2eeff !important;
+}
+
+html[data-theme="dark"] .mgmt-btn.secondary,
+html[data-theme="dark"] .staffapp-secondary,
+html[data-theme="dark"] .manager-control-secondary,
+html[data-theme="dark"] .mgmt-controls button:not(.active),
+html[data-theme="dark"] .staffapp-category-trigger,
+html[data-theme="dark"] .staffapp-filter-trigger,
+html[data-theme="dark"] .order-secondary {
+  background: #182b4d !important;
+  border-color: rgba(148, 163, 184, 0.22) !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea,
+html[data-theme="dark"] .staffapp-search,
+html[data-theme="dark"] .manager-control-search {
+  background: #0f1c33 !important;
+  border-color: rgba(148, 163, 184, 0.24) !important;
+  color: #f1f5f9 !important;
+}
+
+html[data-theme="dark"] .mgmt-sub,
+html[data-theme="dark"] .mgmt-heading p,
+html[data-theme="dark"] .mgmt-order > p,
+html[data-theme="dark"] .staffapp-compact-meta,
+html[data-theme="dark"] .staffapp-compact-meta > span:first-child,
+html[data-theme="dark"] .manager-control-help,
+html[data-theme="dark"] .product-card p,
+html[data-theme="dark"] .bulk-card p,
+html[data-theme="dark"] .owner-dash-note,
+html[data-theme="dark"] .owner-tx-info small,
+html[data-theme="dark"] .sales-accordion-text small {
+  color: #94a3b8 !important;
+}
+
+html[data-theme="dark"] .mgmt-notif-pop-head,
+html[data-theme="dark"] .mgmt-notif-pop-footer,
+html[data-theme="dark"] .mgmt-notif-pop-item,
+html[data-theme="dark"] .mgmt-summary,
+html[data-theme="dark"] .owner-op-result,
+html[data-theme="dark"] .owner-secondary-finance,
+html[data-theme="dark"] .sales-margin-banner,
+html[data-theme="dark"] .sales-summary-block,
+html[data-theme="dark"] .why-section,
+html[data-theme="dark"] .customer-menu-account,
+html[data-theme="dark"] .delivery-zone-box {
+  background: #162848 !important;
+  border-color: rgba(148, 163, 184, 0.16) !important;
+  color: #e2eeff !important;
+}
+
+html[data-theme="dark"] .owner-dash-header,
+html[data-theme="dark"] .owner-dash .owner-dash-section + .owner-dash-section,
+html[data-theme="dark"] .manager-dash-section,
+html[data-theme="dark"] .ab-bottle-tracker,
+html[data-theme="dark"] .ab-cust-history,
+html[data-theme="dark"] .mgmt-row {
+  border-color: rgba(148, 163, 184, 0.16) !important;
+}
+
+html[data-theme="dark"] .gallon-tag {
+  background: rgba(56, 189, 248, 0.16) !important;
+  border-color: rgba(56, 189, 248, 0.34) !important;
+  color: #7dd3fc !important;
+}
+
+html[data-theme="dark"] .staffapp-payment-badge,
+html[data-theme="dark"] .mgmt-pill {
+  background: rgba(59, 130, 246, 0.22) !important;
+  color: #93c5fd !important;
+}
+
+html[data-theme="dark"] .mgmt-pill.ok {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+}
+
+html[data-theme="dark"] .mgmt-pill.warn {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #fcd34d !important;
+}
+
+html[data-theme="dark"] .staffapp-stats button {
+  background: #12213d !important;
+  border-color: rgba(148, 163, 184, 0.18) !important;
+  color: #e2eeff !important;
+}
+
+html[data-theme="dark"] .customer-menu button,
+html[data-theme="dark"] .customer-menu a {
+  color: #e2eeff !important;
+}
+
+html[data-theme="dark"] .customer-menu button:hover,
+html[data-theme="dark"] .customer-menu a:hover {
+  background: rgba(59, 130, 246, 0.2) !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

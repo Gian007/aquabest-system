@@ -22,6 +22,17 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
+    flavorDimensions += "appTarget"
+    productFlavors {
+        business {
+            dimension "appTarget"
+            applicationId "com.aquabest.fairview.business"
+        }
+        customer {
+            dimension "appTarget"
+            applicationId "com.aquabest.fairview.customer"
+        }
+    }
 }
 
 repositories {

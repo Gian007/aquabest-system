@@ -1,4 +1,4 @@
-name: Build AquaBest Android APK
+name: Build AquaBest Dual Android APKs
 
 on:
   push:
@@ -8,6 +8,7 @@ on:
       - 'android/**'
       - 'capacitor.config.json'
       - 'package.json'
+      - 'index.html'
       - '.github/workflows/build-android-apk.yml'
   workflow_dispatch:
     inputs:
@@ -26,7 +27,7 @@ on:
         type: string
 
 jobs:
-  build-android-apk:
+  build-android-apks:
     runs-on: ubuntu-latest
 
     steps:
@@ -48,23 +49,39 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Build web assets & sync Capacitor Android
+      - name: Build & compile AquaBest Business APK (Business-only)
         env:
+          VITE_APP_TARGET: business
           VITE_DATA_MODE: ${{ inputs.data_mode || 'api' }}
           VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AQUABEST_API_URL || 'https://fully-authorities-rug-pos.trycloudflare.com' }}
         run: |
           npm run build
           npx cap sync android
-
-      - name: Build native Android Debug APK
-        run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleBusinessDebug --no-daemon
 
-      - name: Upload AquaBest Android APK
+      - name: Upload AquaBest Business APK
         uses: actions/upload-artifact@v4
         with:
-          name: AquaBest-Android-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: AquaBest-Business-APK
+          path: android/app/build/outputs/apk/business/debug/app-business-debug.apk
+          retention-days: 30
+
+      - name: Build & compile AquaBest Customer APK (Customer-only)
+        env:
+          VITE_APP_TARGET: customer
+          VITE_DATA_MODE: ${{ inputs.data_mode || 'api' }}
+          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AQUABEST_API_URL || 'https://fully-authorities-rug-pos.trycloudflare.com' }}
+        run: |
+          npm run build
+          npx cap sync android
+          cd android
+          ./gradlew assembleCustomerDebug --no-daemon
+
+      - name: Upload AquaBest Customer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AquaBest-Customer-APK
+          path: android/app/build/outputs/apk/customer/debug/app-customer-debug.apk
           retention-days: 30

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FiArrowRight, FiDroplet, FiShield, FiActivity, FiMapPin, FiAlertTriangle } from 'react-icons/fi';
 import NavBarCustomer from './Component_Customer/navBarCustomer.jsx';
 import CustomerOnboarding from './Component_Customer/CustomerOnboarding.jsx';
@@ -9,6 +9,12 @@ import MyOrders from './Component_Customer/MyOrders.jsx';
 import { calculateOrderTotal, isDelivery } from './Component_Customer/orderData.js';
 import { canCustomerPlaceOrder, getCustomerSession, signOutCustomer } from '../services/customerAuth.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
+import {
+  consumeLaunchTarget,
+  fireCustomerStatusNotification,
+  syncNativeWidget,
+  triggerHaptic
+} from '../services/nativeBridge.js';
 import sampleData from '../data/sampleData.json';
 import model from '../assets/Model_Imgs/model.png';
 import explainingModel from '../assets/Model_Imgs/ExplainingModel.png';
@@ -67,7 +73,7 @@ const readSavedOrders = () => {
   return managementDataAdapter.isDemo ? sampleData.orders : [];
 };
 
-export default function CustomerWeb() {
+export default function CustomerWeb({ isCustomerOnlyApk = false }) {
   const [customer, setCustomer] = useState(() => getCustomerSession());
   const [showAuthGate, setShowAuthGate] = useState(false);
   const [page, setPage] = useState('home');
@@ -76,6 +82,7 @@ export default function CustomerWeb() {
   const [orders, setOrders] = useState(readSavedOrders);
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const prevStatusesRef = useRef(new Map());
 
   useEffect(() => {
     try {
@@ -83,7 +90,57 @@ export default function CustomerWeb() {
     } catch {
       // Ignore quota issues
     }
+    // Notify customer natively on status change + keep Customer Android Home Widget synced
+    orders.forEach((o) => {
+      const prevStatus = prevStatusesRef.current.get(o.id);
+      if (prevStatus && prevStatus !== o.status) {
+        fireCustomerStatusNotification(o);
+      }
+      prevStatusesRef.current.set(o.id, o.status);
+    });
+    const active = orders.find((o) => !['Completed', 'Cancelled'].includes(o.status));
+    syncNativeWidget({
+      activeOrderTitle: active ? `Order #${active.id}` : 'AquaBest Water',
+      activeOrderStatus: active
+        ? `${active.status}${active.gallonLabel ? ` · ${active.gallonLabel}` : ''}`
+        : 'Tap Reorder for fast water delivery'
+    });
   }, [orders]);
+
+  // Handle Customer Home Screen Widget deep links (Reorder / My Orders)
+  useEffect(() => {
+    const handleTarget = (target) => {
+      if (!target || !customer) return;
+      if (target === 'action:orders') {
+        setPage('orders');
+        window.scrollTo(0, 0);
+      } else if (target === 'action:reorder') {
+        const lastOrder = orders[0];
+        if (lastOrder) {
+          const quantities = emptyQuantities();
+          for (const item of lastOrder.items || []) {
+            if (Object.hasOwn(quantities, item.sizeId)) quantities[item.sizeId] = item.quantity;
+          }
+          setDraft({
+            ...makeDraft(customer, quantities),
+            ownership: lastOrder.ownership || 'own',
+            arrangement: lastOrder.arrangement || 'refill',
+            service: (lastOrder.ownership || 'own') === 'own' ? 'pickup-return' : 'delivery'
+          });
+        } else {
+          setDraft(makeDraft(customer));
+        }
+        setStep(1);
+        setPage('order');
+        window.scrollTo(0, 0);
+      }
+    };
+    const pending = consumeLaunchTarget();
+    if (pending) handleTarget(pending);
+    const onEvent = (e) => handleTarget(e.detail);
+    window.addEventListener('aquabest:launchTarget', onEvent);
+    return () => window.removeEventListener('aquabest:launchTarget', onEvent);
+  }, [customer, orders]);
 
   // Sync live orders & status updates from SQLite/adapter into Customer My Orders
   useEffect(() => {
@@ -267,6 +324,7 @@ export default function CustomerWeb() {
         items: itemList
       };
       setOrders((current) => [order, ...current]);
+      triggerHaptic('success');
       goOrders();
     } catch (err) {
       setNotice(`Could not submit order: ${err?.message || 'Please try again.'}`);
@@ -294,6 +352,7 @@ export default function CustomerWeb() {
         customer={customer}
         page={page}
         ongoingCount={ongoingOrdersCount}
+        isCustomerOnlyApk={isCustomerOnlyApk}
         onHome={goHome}
         onOrder={() => startOrder()}
         onOrders={goOrders}

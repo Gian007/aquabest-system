@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import logo from '../assets/AquaBest logo.png';
 import { DEMO_BUSINESS_ACCOUNTS } from '../services/demoBusinessAuth.js';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import './businessLogin.css';
 
-// Presentation only. Authentication still uses the existing frontend demo adapter.
-export default function BusinessLogin({ onLogin }) {
+export default function BusinessLogin({ onLogin, isBusinessOnlyApk = false }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -59,7 +59,11 @@ export default function BusinessLogin({ onLogin }) {
           <p className="business-auth-intro-footer">AquaBest Management System <span aria-hidden="true">·</span> Internal workspace</p>
         </section>
         <main className="business-auth-right">
-          <div className="business-auth-mobile-brand"><img src={logo} alt="AquaBest" /><span>BUSINESS OPERATIONS</span></div>
+          <div className="business-auth-mobile-brand">
+            <img src={logo} alt="AquaBest" />
+            <span>BUSINESS OPERATIONS</span>
+            <ThemeToggle className="business-auth-theme" />
+          </div>
           <div className="business-auth-card">
             {recovering ? (
               <>
@@ -120,7 +124,14 @@ export default function BusinessLogin({ onLogin }) {
               )}
             </div>
           </div>
-          <div className="business-auth-bottom">For AquaBest personnel <span aria-hidden="true">·</span> <a href="./">Customer website</a></div>
+          <div className="business-auth-bottom">
+            For AquaBest Milan Residenze personnel
+            {!isBusinessOnlyApk && (
+              <>
+                {' '}<span aria-hidden="true">·</span> <a href="./">Customer website</a>
+              </>
+            )}
+          </div>
         </main>
       </div>
     </div>
