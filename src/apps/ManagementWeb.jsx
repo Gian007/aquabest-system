@@ -530,7 +530,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             <img src={logo} alt="AquaBest" />
             <span className="mgmt-brand-label">
               <small>Milan Residenze Station</small>
-              <strong style={{ fontSize: 12, color: '#1b2f63' }}>{isOwner ? 'Owner / Admin' : 'Manager'}</strong>
+              <strong style={{ fontSize: 12 }}>{isOwner ? 'Owner / Admin' : 'Manager'}</strong>
             </span>
           </button>
           <div className="mgmt-header-end">

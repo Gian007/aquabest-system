@@ -562,7 +562,7 @@ export default function SalesReports({
                 type="button"
                 className={`sales-series-chip ${isActive ? 'active' : ''}`}
                 aria-pressed={isActive}
-                style={isActive ? { borderColor: opt.color, backgroundColor: `${opt.color}14`, color: '#1B2F63' } : undefined}
+                style={isActive ? { borderColor: opt.color, backgroundColor: `${opt.color}22`, color: 'var(--ab-navy)' } : undefined}
                 onClick={() => handleSeriesSelect(opt.key)}
               >
                 <span className="sales-series-dot" style={{ backgroundColor: opt.color }} aria-hidden="true" />
@@ -978,7 +978,7 @@ export default function SalesReports({
                 {sourceBreakdown.map(item => (
                   <div key={item.source} className="mgmt-card" style={{ padding: 10, borderRadius: 12 }}>
                     <div className="mgmt-row-title">{item.source}</div>
-                    <div style={{ margin: '4px 0', fontSize: 16, fontWeight: 800, color: '#1b2f63' }}>
+                    <div style={{ margin: '4px 0', fontSize: 16, fontWeight: 800, color: 'var(--ab-navy)' }}>
                       {formatMoney(item.total)}
                     </div>
                     <div className="mgmt-sub" style={{ fontSize: 10 }}>
@@ -1081,7 +1081,7 @@ export default function SalesReports({
         </button>
 
         {expensesOpen && (
-          <div className="sales-accordion-body" style={{ background: 'white' }}>
+          <div className="sales-accordion-body">
             <ExpenseReport
               expenses={periodExpenses}
               setExpenses={setExpenses}
