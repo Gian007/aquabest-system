@@ -160,6 +160,8 @@ export function createFinancialSummaryDoc(data, logoBase64 = null) {
     ['Recorded Expenses', 'All active station expenses in period', formatCurrency(data.recordedExpenses)],
     ['Paid Expenses', 'Active expenses explicitly marked Paid', formatCurrency(data.paidExpenses)],
     ['Unpaid Expenses', 'Active expenses explicitly marked Unpaid', formatCurrency(data.unpaidExpenses)],
+    ...(Number.isFinite(data.itemCosts) ? [['Estimated Item Costs', 'Direct water purification & container COGS', formatCurrency(data.itemCosts)]] : []),
+    ...(Number.isFinite(data.netProfit) ? [['Estimated Net Profit', 'Completed Sales minus Item Costs & Active Expenses', formatCurrency(data.netProfit)]] : []),
     ['Collections After Paid Expenses', 'Verified Collected minus Paid Expenses (cash-flow indicator)', formatCurrency(data.collectionsAfterPaidExpenses)]
   ];
 
@@ -381,6 +383,8 @@ export function createCompleteFinancialReportDoc(data, logoBase64 = null) {
     ['Paid Expenses (Verified Cash Outflow)', formatCurrency(data.paidExpenses)],
     ['Unpaid Expenses (Pending Payables)', formatCurrency(data.unpaidExpenses)],
     ['Expenses (Payment Status Not Recorded)', formatCurrency(data.unrecordedStatusExpenses || 0)],
+    ...(Number.isFinite(data.itemCosts) ? [['Estimated Item Costs (Purification & Containers)', formatCurrency(data.itemCosts)]] : []),
+    ...(Number.isFinite(data.netProfit) ? [['Estimated Net Profit (Completed Sales - Item Costs - Expenses)', formatCurrency(data.netProfit)]] : []),
     ['Collections After Paid Expenses (Verified Collected less Paid Expenses)', formatCurrency(data.collectionsAfterPaidExpenses)]
   ];
 

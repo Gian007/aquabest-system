@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const OUT_PATH = path.resolve(__dirname, '../src/data/demo/aquabest-demo-2026.json');
 
-// Deterministic PRNG (Mulberry32) so the generated fixture is 100% reproducible
 function createRng(seed) {
   let t = seed >>> 0;
   return () => {
@@ -16,102 +15,94 @@ function createRng(seed) {
   };
 }
 
-const rng = createRng(20261127);
+const rng = createRng(20261129);
 const pick = arr => arr[Math.floor(rng() * arr.length)];
 
+// Verified AquaBest Milan Residenze (Fairview, Quezon City) catalog
 const PRODUCTS = [
-  { id: 'round5', name: '5 Gallons Round', label: '5 Gallons', shape: 'Round Container', refillPrice: 35, containerPrice: 150, unit: 'gallon-container' },
-  { id: 'slim25', name: '2.5 Gallons Slim', label: '2.5 Gallons', shape: 'Slim Container', refillPrice: 20, containerPrice: 100, unit: 'gallon-container' },
-  { id: 'slim5', name: '5 Gallons Slim', label: '5 Gallons', shape: 'Slim Container', refillPrice: 35, containerPrice: 150, unit: 'gallon-container' }
+  { id: 'purified_round5', name: 'Purified 5-Gallon Refill (Round)', label: 'Purified 5 Gal', shape: 'Round Container', refillPrice: 45, purchasePrice: 180, refillCost: 12, purchaseCost: 95 },
+  { id: 'purified_slim5', name: 'Purified 5-Gallon Refill (Slim)', label: 'Purified 5 Gal', shape: 'Slim Container', refillPrice: 45, purchasePrice: 180, refillCost: 12, purchaseCost: 95 },
+  { id: 'alkaline5', name: 'Alkaline 5-Gallon Refill', label: 'Alkaline 5 Gal', shape: 'Slim / Round Container', refillPrice: 65, purchasePrice: 200, refillCost: 18, purchaseCost: 105 },
+  { id: 'ayala_commercial5', name: 'Ayala Commercial 5-Gallon Refill', label: 'Ayala Commercial 5 Gal', shape: 'Commercial Container', refillPrice: 45, purchasePrice: 180, refillCost: 12, purchaseCost: 95 }
 ];
 
 const EMPLOYEES = [
-  { id: 'emp-owner', name: 'Super Admin', fullName: 'Elena Morales', role: 'Super Admin', contact: '+63 917-000-0101 (Demo)', active: true, pos: true },
-  { id: 'emp-manager', name: 'Manager', fullName: 'Marco Villanueva', role: 'Manager', contact: '+63 917-000-0102 (Demo)', active: true, pos: true },
-  { id: 'emp-staffa', name: 'Staff A', fullName: 'Carlo Mendoza', role: 'Staff / Operations', contact: '+63 917-000-0103 (Demo)', active: true, pos: false },
-  { id: 'emp-staffb', name: 'Staff B', fullName: 'Rina Bautista', role: 'Staff / Operations', contact: '+63 917-000-0104 (Demo)', active: true, pos: true },
-  { id: 'emp-drivera', name: 'Driver A', fullName: 'Jomar Castillo', role: 'Staff / Operations', contact: '+63 917-000-0105 (Demo)', active: true, pos: false },
-  { id: 'emp-driverb', name: 'Driver B', fullName: 'Paolo Navarro', role: 'Staff / Operations', contact: '+63 917-000-0106 (Demo)', active: true, pos: false }
+  { id: 'emp-owner', name: 'Super Admin', fullName: 'Elena Morales', role: 'Super Admin', contact: '+63 917-000-0101', active: true, pos: true },
+  { id: 'emp-manager', name: 'Manager', fullName: 'Marco Villanueva', role: 'Manager', contact: '+63 917-000-0102', active: true, pos: true },
+  { id: 'emp-staffa', name: 'Staff A', fullName: 'Carlo Mendoza', role: 'Staff / Operations', contact: '+63 917-000-0103', active: true, pos: true },
+  { id: 'emp-staffb', name: 'Staff B', fullName: 'Rina Bautista', role: 'Staff / Operations', contact: '+63 917-000-0104', active: true, pos: true }
 ];
 
 const CUSTOMERS = [
-  { id: 'CUST-001', name: 'Liza Navarro', type: 'Household', contact: '+63 917-000-1001', address: 'Block 4 Lot 12, Sampaguita St (Demo)' },
-  { id: 'CUST-002', name: 'Dante Pascual', type: 'Household', contact: '+63 917-000-1002', address: 'Unit 3B, Narra Residences (Demo)' },
-  { id: 'CUST-003', name: 'Mabini Dental Clinic', type: 'Commercial', contact: '+63 917-000-1003', address: '2F Plaza Commercial Bldg (Demo)' },
-  { id: 'CUST-004', name: 'Grace Soriano', type: 'Household', contact: '+63 917-000-1004', address: '18 Acacia Lane, Brgy. San Isidro (Demo)' },
-  { id: 'CUST-005', name: 'Kuya Ben Carinderia', type: 'Commercial', contact: '+63 917-000-1005', address: 'Corner Rizal & Mabini Ave (Demo)' },
-  { id: 'CUST-006', name: 'Arnel Ocampo', type: 'Household', contact: '+63 917-000-1006', address: 'Phase 2, Molave Homes (Demo)' },
-  { id: 'CUST-007', name: 'Teresita Aquino', type: 'Household', contact: '+63 917-000-1007', address: 'Lot 8, Jasmine Village (Demo)' },
-  { id: 'CUST-008', name: 'Northgate Bakeshop', type: 'Commercial', contact: '+63 917-000-1008', address: 'Stall 5, Public Market Annex (Demo)' },
-  { id: 'CUST-009', name: 'Ramon Delgado', type: 'Household', contact: '+63 917-000-1009', address: '42 Kamagong Drive (Demo)' },
-  { id: 'CUST-010', name: 'Celine Mercado', type: 'Household', contact: '+63 917-000-1010', address: 'Apt 204, Banaba Court (Demo)' },
-  { id: 'CUST-011', name: 'BrightSteps Tutorial Center', type: 'Commercial', contact: '+63 917-000-1011', address: 'Unit 102, Civic Arcade (Demo)' },
-  { id: 'CUST-012', name: 'Nestor Salazar', type: 'Household', contact: '+63 917-000-1012', address: '91 Mahogany St (Demo)' },
-  { id: 'CUST-013', name: 'Clarissa Lim-Tan', type: 'Household', contact: '+63 917-000-1013', address: 'Villa Verde Subd., Lot 21 (Demo)' },
-  { id: 'CUST-014', name: 'MetroFit Gym Studio', type: 'Commercial', contact: '+63 917-000-1014', address: '3F Sunrise Hub (Demo)' },
-  { id: 'CUST-015', name: 'Maribel Tolentino', type: 'Household', contact: '+63 917-000-1015', address: 'Block 9 Lot 3, Palmera Heights (Demo)' },
-  { id: 'CUST-016', name: 'Ferdinand Cruz', type: 'Household', contact: '+63 917-000-1016', address: '15 Ilang-Ilang St (Demo)' },
-  { id: 'CUST-017', name: 'Sta. Clara Pharmacy', type: 'Commercial', contact: '+63 917-000-1017', address: 'G/F Medical Plaza (Demo)' },
-  { id: 'CUST-018', name: 'Walk-in Customer', type: 'Walk-in', contact: 'N/A', address: 'Station Counter' }
+  { id: 'CUST-001', name: 'Liza Navarro', gallonLabel: 'T9-111', type: 'Condo', contact: '09170001001', address: 'Tower 9 Unit 111, Trees Residences, Fairview, QC' },
+  { id: 'CUST-002', name: 'Dante Pascual', gallonLabel: 'T4-508', type: 'Condo', contact: '09170001002', address: 'Tower 4 Unit 508, Trees Residences, Fairview, QC' },
+  { id: 'CUST-003', name: 'Ayala Fairview — BDO Branch', gallonLabel: 'Ayala — BDO', type: 'Commercial', contact: '09170001003', address: 'G/F Ayala Fairview Terraces, Quirino Hwy, QC' },
+  { id: 'CUST-004', name: 'Grace Soriano', gallonLabel: 'Blk 4 Lot 12 Milan', type: 'Subdivision', contact: '09170001004', address: 'Blk 4 Lot 12, Milan Residenze, Fairview, QC' },
+  { id: 'CUST-005', name: 'Ayala Fairview — Mercury Drug', gallonLabel: 'Ayala — Mercury Drug', type: 'Commercial', contact: '09170001005', address: 'LGF Ayala Fairview Terraces, Fairview, QC' },
+  { id: 'CUST-006', name: 'Arnel Ocampo', gallonLabel: 'T2-304', type: 'Condo', contact: '09170001006', address: 'Tower 2 Unit 304, Trees Residences, Fairview, QC' },
+  { id: 'CUST-007', name: 'Teresita Aquino', gallonLabel: 'Blk 8 Lot 3 Regalado', type: 'Subdivision', contact: '09170001007', address: 'Blk 8 Lot 3, Regalado St, North Fairview, QC' },
+  { id: 'CUST-008', name: 'Ayala Fairview — Mabini Clinic', gallonLabel: 'Ayala — Mabini Clinic', type: 'Commercial', contact: '09170001008', address: '2F Ayala Fairview Terraces, Fairview, QC' },
+  { id: 'CUST-009', name: 'Ramon Delgado', gallonLabel: 'T7-215', type: 'Condo', contact: '09170001009', address: 'Tower 7 Unit 215, Trees Residences, Fairview, QC' },
+  { id: 'CUST-010', name: 'Celine Mercado', gallonLabel: 'Blk 2 Lot 9 Milan', type: 'Subdivision', contact: '09170001010', address: 'Blk 2 Lot 9, Milan Residenze, Fairview, QC' },
+  { id: 'CUST-011', name: 'BrightSteps Tutorial Fairview', gallonLabel: 'BrightSteps Center', type: 'Commercial', contact: '09170001011', address: 'Unit 102, Regalado Hive, Fairview, QC' },
+  { id: 'CUST-012', name: 'Nestor Salazar', gallonLabel: 'T11-602', type: 'Condo', contact: '09170001012', address: 'Tower 11 Unit 602, Trees Residences, Fairview, QC' },
+  { id: 'CUST-013', name: 'Clarissa Lim-Tan', gallonLabel: 'Blk 5 Lot 18 Lagro', type: 'Subdivision', contact: '09170001013', address: 'Blk 5 Lot 18, Greater Lagro, Quezon City' },
+  { id: 'CUST-014', name: 'MetroFit Studio Fairview', gallonLabel: 'MetroFit Studio', type: 'Commercial', contact: '09170001014', address: '3F Commonwealth Plaza, Fairview, QC' },
+  { id: 'CUST-015', name: 'Walk-in Customer', gallonLabel: 'Walk-in Counter', type: 'Walk-in', contact: 'N/A', address: 'Milan Residenze Station Counter' }
 ];
 
-function pad2(n) {
-  return String(n).padStart(2, '0');
+const pad2 = n => String(n).padStart(2, '0');
+const makeIsoManila = (dateStr, hour, minute) => `${dateStr}T${pad2(hour)}:${pad2(minute)}:00+08:00`;
+
+// Solve 45*a + 65*b = targetAmount exactly (works for every multiple of 5 >= 90 except 95, 100, 105, 115, 120, 125, 140, 145, 150, 160, 165, 170, 185, 190, 205, 210, 230, 250)
+function canDecompose(n) {
+  if (n < 45 || n % 5 !== 0) return false;
+  for (let b = 0; b <= Math.floor(n / 65); b++) {
+    if ((n - b * 65) % 45 === 0) return true;
+  }
+  return false;
 }
 
-function makeIsoManila(dateStr, hour, minute) {
-  return `${dateStr}T${pad2(hour)}:${pad2(minute)}:00+08:00`;
-}
-
-// Build exact combination of items whose total equals `targetAmount` (multiple of 5 >= 20)
-function buildItemsForAmount(targetAmount, isPurchase = false) {
+function buildItemsForAmount(targetAmount, isPurchase = false, isAyala = false) {
   if (isPurchase) {
-    // Purchase container prices: round5=150, slim5=150, slim25=100
-    const items = [];
-    let rem = targetAmount;
-    if (rem >= 150) {
-      const q = Math.floor(rem / 150);
-      const sizeId = rng() > 0.4 ? 'round5' : 'slim5';
-      items.push({ sizeId, quantity: q, unitPrice: 150, lineTotal: q * 150 });
-      rem -= q * 150;
+    if (targetAmount === 180) {
+      return [{ sizeId: isAyala ? 'ayala_commercial5' : 'purified_round5', quantity: 1, unitPrice: 180, lineTotal: 180 }];
     }
-    if (rem >= 100) {
-      const q = Math.floor(rem / 100);
-      items.push({ sizeId: 'slim25', quantity: q, unitPrice: 100, lineTotal: q * 100 });
-      rem -= q * 100;
+    if (targetAmount === 200) {
+      return [{ sizeId: 'alkaline5', quantity: 1, unitPrice: 200, lineTotal: 200 }];
     }
-    if (rem === 0 && items.length) return items;
+    if (targetAmount === 360) {
+      return [{ sizeId: isAyala ? 'ayala_commercial5' : 'purified_slim5', quantity: 2, unitPrice: 180, lineTotal: 360 }];
+    }
   }
 
-  // Standard refills: 35 (round5/slim5) and 20 (slim25)
-  // Solve 35*a + 20*b = targetAmount
-  for (let b = 0; b <= Math.floor(targetAmount / 20); b++) {
-    const rest = targetAmount - b * 20;
-    if (rest >= 0 && rest % 35 === 0) {
-      const a = rest / 35;
+  for (let b = 0; b <= Math.floor(targetAmount / 65); b++) {
+    const rest = targetAmount - b * 65;
+    if (rest >= 0 && rest % 45 === 0) {
+      const a = rest / 45;
       const items = [];
       if (a > 0) {
-        if (a >= 3 && rng() > 0.55) {
+        if (isAyala) {
+          items.push({ sizeId: 'ayala_commercial5', quantity: a, unitPrice: 45, lineTotal: a * 45 });
+        } else if (a >= 3 && rng() > 0.5) {
           const rQty = Math.ceil(a / 2);
           const sQty = a - rQty;
-          items.push({ sizeId: 'round5', quantity: rQty, unitPrice: 35, lineTotal: rQty * 35 });
-          items.push({ sizeId: 'slim5', quantity: sQty, unitPrice: 35, lineTotal: sQty * 35 });
+          items.push({ sizeId: 'purified_round5', quantity: rQty, unitPrice: 45, lineTotal: rQty * 45 });
+          items.push({ sizeId: 'purified_slim5', quantity: sQty, unitPrice: 45, lineTotal: sQty * 45 });
         } else {
-          const sid = rng() > 0.42 ? 'round5' : 'slim5';
-          items.push({ sizeId: sid, quantity: a, unitPrice: 35, lineTotal: a * 35 });
+          items.push({ sizeId: rng() > 0.45 ? 'purified_round5' : 'purified_slim5', quantity: a, unitPrice: 45, lineTotal: a * 45 });
         }
       }
       if (b > 0) {
-        items.push({ sizeId: 'slim25', quantity: b, unitPrice: 20, lineTotal: b * 20 });
+        items.push({ sizeId: 'alkaline5', quantity: b, unitPrice: 65, lineTotal: b * 65 });
       }
       return items;
     }
   }
-  throw new Error(`Cannot decompose amount ${targetAmount} into valid AquaBest refill items`);
+  throw new Error(`Cannot decompose ₱${targetAmount} with ₱45/₱65 AquaBest rates`);
 }
 
-// Partition a target total into realistic order amounts (all expressible as 35a + 20b)
-const VALID_REFILL_AMOUNTS = [55, 70, 90, 105, 125, 140, 160, 175, 195, 210, 245, 280, 315, 350, 385, 420];
+const VALID_AMOUNTS = [45, 65, 90, 110, 130, 135, 155, 175, 180, 195, 200, 220, 225, 245, 265, 270, 290, 315, 360, 405, 450];
 function partitionAmount(total, approxCount, allowPurchases = false) {
   const amounts = [];
   let remaining = total;
@@ -119,61 +110,46 @@ function partitionAmount(total, approxCount, allowPurchases = false) {
 
   while (remaining > 0) {
     const slotsLeft = Math.max(1, approxCount - count);
-    if (slotsLeft === 1) {
-      // Finish exact remainder if decomposable
-      if (canDecomposeRefill(remaining)) {
-        amounts.push({ amount: remaining, isPurchase: false });
-        remaining = 0;
-        break;
-      }
-      // Adjust by stepping back one item
-      const prev = amounts.pop();
-      remaining += prev.amount;
-      count--;
+    if (slotsLeft === 1 && remaining <= 450 && canDecompose(remaining)) {
+      amounts.push({ amount: remaining, isPurchase: false });
+      remaining = 0;
+      break;
     }
 
     const avg = remaining / slotsLeft;
-    // Try occasional container purchase (150 or 300)
-    if (allowPurchases && count % 17 === 4 && remaining >= 350) {
-      const pAmt = rng() > 0.5 ? 300 : 150;
-      if (remaining - pAmt >= 70) {
+    if (allowPurchases && count % 16 === 4 && remaining >= 680) {
+      const pAmt = rng() > 0.45 ? 180 : 200;
+      const left = remaining - pAmt;
+      if (left >= 480 || canDecompose(left)) {
         amounts.push({ amount: pAmt, isPurchase: true });
-        remaining -= pAmt;
+        remaining = left;
         count++;
         continue;
       }
     }
 
-    const candidates = VALID_REFILL_AMOUNTS.filter(v => {
+    const candidates = VALID_AMOUNTS.filter(v => {
       const left = remaining - v;
-      return left === 0 || (left >= 70 && (slotsLeft > 2 || canDecomposeRefill(left)));
+      if (left < 0) return false;
+      return left === 0 || left >= 480 || canDecompose(left);
     });
+
     if (!candidates.length) {
-      // Fallback exact
-      if (canDecomposeRefill(remaining)) {
+      if (canDecompose(remaining)) {
         amounts.push({ amount: remaining, isPurchase: false });
         remaining = 0;
         break;
       }
-      throw new Error(`Unable to partition remaining ${remaining}`);
+      throw new Error(`Unable to partition remaining ₱${remaining} from total ₱${total}`);
     }
-    // Prefer candidates near target average
+
     candidates.sort((x, y) => Math.abs(x - avg) - Math.abs(y - avg));
-    const topBand = candidates.slice(0, Math.min(4, candidates.length));
-    const chosen = pick(topBand);
+    const chosen = pick(candidates.slice(0, Math.min(4, candidates.length)));
     amounts.push({ amount: chosen, isPurchase: false });
     remaining -= chosen;
     count++;
   }
   return amounts;
-}
-
-function canDecomposeRefill(n) {
-  if (n < 20 || n % 5 !== 0) return false;
-  for (let b = 0; b <= Math.floor(n / 20); b++) {
-    if ((n - b * 20) % 35 === 0) return true;
-  }
-  return false;
 }
 
 const orders = [];
@@ -188,88 +164,60 @@ let paySeq = 1001;
 let cmovSeq = 1001;
 
 const MONTHS = [
-  {
-    key: '2026-09',
-    days: 30,
-    paidTarget: 28950,
-    unpaidTarget: 2900,
-    paidCount: 158,
-    unpaidCount: 15,
-    cancelledCount: 3,
-    sourceWeights: ['Walk-in', 'Walk-in', 'Messenger', 'Phone', 'Online'],
-    borrowTargetOrders: 10
-  },
-  {
-    key: '2026-10',
-    days: 31,
-    paidTarget: 39900,
-    unpaidTarget: 2700,
-    paidCount: 205,
-    unpaidCount: 13,
-    cancelledCount: 3,
-    sourceWeights: ['Walk-in', 'Messenger', 'Messenger', 'Phone', 'Online', 'Online'],
-    borrowTargetOrders: 13
-  },
-  {
-    key: '2026-11',
-    days: 27,
-    paidTarget: 44650,
-    unpaidTarget: 4250,
-    paidCount: 225,
-    unpaidCount: 19,
-    cancelledCount: 2,
-    sourceWeights: ['Walk-in', 'Messenger', 'Messenger', 'Phone', 'Online', 'Online', 'Walk-in'],
-    borrowTargetOrders: 15
-  }
+  { key: '2026-09', days: 30, paidTarget: 28950, unpaidTarget: 2900, paidCount: 138, unpaidCount: 14, cancelledCount: 3, sourceWeights: ['Walk-in', 'Walk-in', 'Messenger', 'Phone', 'Online'], borrowTargetOrders: 10 },
+  { key: '2026-10', days: 31, paidTarget: 39900, unpaidTarget: 2700, paidCount: 182, unpaidCount: 12, cancelledCount: 3, sourceWeights: ['Walk-in', 'Messenger', 'Messenger', 'Phone', 'Online', 'Online'], borrowTargetOrders: 12 },
+  { key: '2026-11', days: 27, paidTarget: 44650, unpaidTarget: 4250, paidCount: 198, unpaidCount: 18, cancelledCount: 2, sourceWeights: ['Walk-in', 'Messenger', 'Messenger', 'Phone', 'Online', 'Online', 'Walk-in'], borrowTargetOrders: 14 }
 ];
 
 const HOURS_POOL = [7, 8, 8, 9, 9, 9, 10, 10, 11, 11, 12, 13, 14, 14, 15, 15, 16, 16, 17, 17, 18];
-const NOV27_HOURS = [7, 8, 8, 9, 9, 10, 10, 11, 11, 12]; // Before 12:53 PM on Nov 27
-
+const NOV27_HOURS = [7, 8, 8, 9, 9, 10, 10, 11, 11, 12];
 const borrowedRecordPool = [];
 
 function createCompletedOrder({ dateStr, monthKey, amount, isPurchase, paymentStatus, sourceOverride, hourOverride, borrowThis = false, missingTimestamp = false }) {
   const id = `AB-${orderSeq++}`;
   const source = sourceOverride || pick(['Walk-in', 'Messenger', 'Phone', 'Online']);
-  const customer = source === 'Walk-in' && rng() > 0.55
-    ? CUSTOMERS[17]
-    : pick(CUSTOMERS.slice(0, 17));
+  const customer = source === 'Walk-in' && rng() > 0.55 ? CUSTOMERS[14] : pick(CUSTOMERS.slice(0, 14));
+  const isAyala = customer.gallonLabel.startsWith('Ayala');
 
   let service;
   let status;
   let assigned;
   if (source === 'Walk-in') {
-    service = rng() > 0.18 ? 'Walk-in' : 'Pickup';
+    // Common-sense Walk-in: instant counter completion, never Pickup Queue
+    service = 'Walk-in';
     status = 'Completed';
     assigned = pick(['Staff A', 'Staff B', 'Manager']);
   } else {
-    service = pick(['Delivery', 'Pickup & Delivery', 'Drop-off & Delivery', 'Pickup']);
-    status = service === 'Pickup' ? 'Completed' : 'Delivered';
-    assigned = service === 'Pickup' ? pick(['Staff A', 'Staff B']) : pick(['Driver A', 'Driver B']);
+    service = pick(['Delivery', 'Delivery', 'Collect & Return (Same Bottles)', 'Drop-off for Later Pickup']);
+    status = service === 'Drop-off for Later Pickup' ? 'Completed' : 'Delivered';
+    assigned = pick(['Staff A', 'Staff B']);
   }
 
-  const items = buildItemsForAmount(amount, isPurchase);
-  const ownership = isPurchase ? 'store' : borrowThis ? 'store' : 'own';
+  const items = buildItemsForAmount(amount, isPurchase, isAyala);
+  const ownership = isPurchase ? 'sold' : borrowThis ? 'lent' : 'own';
   const arrangement = isPurchase ? 'purchase' : borrowThis ? 'returnable' : 'refill';
 
   const isNov27 = dateStr === '2026-11-27';
   const hour = hourOverride !== undefined ? hourOverride : pick(isNov27 ? NOV27_HOURS : HOURS_POOL);
   const minute = isNov27 && hour === 12 ? Math.floor(rng() * 35) : Math.floor(rng() * 55);
   const createdAt = missingTimestamp ? null : makeIsoManila(dateStr, hour, minute);
-  const compMinute = Math.min(59, minute + 12);
+  const compMinute = Math.min(59, minute + 10);
   const completedAt = missingTimestamp ? null : makeIsoManila(dateStr, hour, compMinute);
 
-  let paymentMethod = '';
+  let paymentMethod = 'Cash';
   let reference = '';
   if (paymentStatus === 'Paid') {
-    paymentMethod = source === 'Walk-in'
-      ? (rng() > 0.25 ? 'Cash' : 'GCash')
-      : (rng() > 0.45 ? 'GCash' : 'Cash');
-    if (paymentMethod === 'GCash') {
-      reference = `DEMO-GC-${monthKey.replace('-', '')}-${orderSeq}`;
+    if (source === 'Walk-in') {
+      paymentMethod = rng() > 0.25 ? 'Cash' : 'GCash';
+    } else {
+      const r = rng();
+      paymentMethod = r > 0.5 ? 'GCash' : r > 0.15 ? 'Cash' : 'Bank Transfer';
+    }
+    if (paymentMethod !== 'Cash') {
+      reference = `DEMO-${paymentMethod === 'GCash' ? 'GC' : 'BT'}-${monthKey.replace('-', '')}-${orderSeq}`;
     }
   } else {
-    paymentMethod = rng() > 0.5 ? 'Cash' : 'GCash';
+    paymentMethod = rng() > 0.45 ? 'Cash' : 'GCash';
   }
 
   const order = {
@@ -277,6 +225,7 @@ function createCompletedOrder({ dateStr, monthKey, amount, isPurchase, paymentSt
     orderNumber: id,
     customerId: customer.id,
     customer: customer.name,
+    gallonLabel: customer.gallonLabel,
     source,
     service,
     status,
@@ -285,6 +234,7 @@ function createCompletedOrder({ dateStr, monthKey, amount, isPurchase, paymentSt
     method: paymentMethod,
     reference,
     amount,
+    deliveryFee: 0,
     totalCents: amount * 100,
     ownership,
     arrangement,
@@ -296,12 +246,12 @@ function createCompletedOrder({ dateStr, monthKey, amount, isPurchase, paymentSt
     updated_at: completedAt || `${dateStr}T18:00:00+08:00`,
     completed_at: completedAt,
     notes: isPurchase
-      ? 'Synthetic demo order · New AquaBest container purchase'
+      ? 'Store-Owned Sold — new gallon + water'
       : borrowThis
-        ? 'Synthetic demo order · Returnable container issued'
+        ? 'Store-Owned Lent container issued'
         : missingTimestamp
-          ? 'Synthetic historical demo order (timestamp not recorded)'
-          : 'Synthetic demo refill order',
+          ? 'Historical station order (timestamp not recorded)'
+          : 'Milan Residenze station order',
     is_demo: true,
     items: items.map(it => ({
       sizeId: it.sizeId,
@@ -379,12 +329,9 @@ function createCompletedOrder({ dateStr, monthKey, amount, isPurchase, paymentSt
   return order;
 }
 
-// Generate all three months of completed Paid & Unpaid orders
 for (const m of MONTHS) {
   const paidParts = partitionAmount(m.paidTarget, m.paidCount, true);
   const unpaidParts = partitionAmount(m.unpaidTarget, m.unpaidCount, false);
-
-  // Guarantee rich multi-source, multi-hour coverage on 2026-11-27 (today!)
   const nov27Reserve = m.key === '2026-11' ? 12 : 0;
 
   paidParts.forEach((part, idx) => {
@@ -427,24 +374,24 @@ for (const m of MONTHS) {
       amount: part.amount,
       isPurchase: false,
       paymentStatus: 'Unpaid',
-      sourceOverride: pick(['Messenger', 'Phone', 'Online', 'Walk-in']),
+      sourceOverride: pick(['Messenger', 'Phone', 'Online']),
       hourOverride: dayNum === 27 && m.key === '2026-11' ? (idx === 0 ? 9 : 11) : undefined
     });
   });
 
-  // Add realistic Cancelled orders (excluded from financial totals)
   for (let c = 0; c < m.cancelledCount; c++) {
     const dayNum = Math.min(m.days, 5 + c * 9);
     const dateStr = `${m.key}-${pad2(dayNum)}`;
     const id = `AB-${orderSeq++}`;
-    const cust = pick(CUSTOMERS.slice(0, 16));
-    const amt = c % 2 === 0 ? 105 : 140;
+    const cust = pick(CUSTOMERS.slice(0, 14));
+    const amt = c % 2 === 0 ? 135 : 180;
     const items = buildItemsForAmount(amt, false);
     orders.push({
       id,
       orderNumber: id,
       customerId: cust.id,
       customer: cust.name,
+      gallonLabel: cust.gallonLabel,
       source: pick(['Messenger', 'Online', 'Phone']),
       service: 'Delivery',
       status: 'Cancelled',
@@ -453,6 +400,7 @@ for (const m of MONTHS) {
       method: '',
       reference: '',
       amount: amt,
+      deliveryFee: 0,
       totalCents: amt * 100,
       ownership: 'own',
       arrangement: 'refill',
@@ -463,7 +411,7 @@ for (const m of MONTHS) {
       createdAt: makeIsoManila(dateStr, 10 + c, 15),
       updated_at: makeIsoManila(dateStr, 11 + c, 0),
       completed_at: null,
-      notes: 'Cancelled by customer prior to dispatch (synthetic demo)',
+      notes: 'Cancelled prior to dispatch',
       is_demo: true,
       items: items.map(it => ({
         sizeId: it.sizeId,
@@ -477,24 +425,25 @@ for (const m of MONTHS) {
   }
 }
 
-// Add active in-progress operational orders on 2026-11-27 (NOT completed sales — powers Operations Queue & Trips)
+// Active operational orders on 2026-11-27 (Milan Residenze / Trees Residences / Ayala Fairview)
 const activeOperationalOrders = [
-  { id: 'AB-2991', customer: CUSTOMERS[2], source: 'Online', service: 'Pickup & Delivery', status: 'Pending Confirmation', paymentStatus: 'Pending Verification', paymentMethod: 'GCash', reference: 'DEMO-GC-PEND-01', amount: 175, assigned: 'Unassigned', hour: 11, minute: 40, notes: 'Awaiting station confirmation & GCash verification (demo)' },
-  { id: 'AB-2992', customer: CUSTOMERS[4], source: 'Messenger', service: 'Delivery', status: 'Preparing', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 140, assigned: 'Staff A', hour: 11, minute: 50, notes: 'Currently refilling at Station Bay 1 (demo)' },
-  { id: 'AB-2993', customer: CUSTOMERS[7], source: 'Phone', service: 'Delivery', status: 'Preparing', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 105, assigned: 'Staff B', hour: 12, minute: 5, notes: 'Refill in progress (demo)' },
-  { id: 'AB-2994', customer: CUSTOMERS[10], source: 'Online', service: 'Delivery', status: 'Ready', paymentStatus: 'Pending Verification', paymentMethod: 'GCash', reference: 'DEMO-GC-PEND-02', amount: 210, assigned: 'Driver A', hour: 12, minute: 15, notes: 'Packed and ready for dispatch (demo)' },
-  { id: 'AB-2995', customer: CUSTOMERS[13], source: 'Messenger', service: 'Delivery', status: 'Out for Delivery', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 245, assigned: 'Driver A', hour: 12, minute: 20, notes: 'En route on active trip TRIP-2026-1127-A (demo)' },
-  { id: 'AB-2996', customer: CUSTOMERS[16], source: 'Phone', service: 'Pickup & Delivery', status: 'Out for Delivery', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 105, assigned: 'Driver B', hour: 12, minute: 28, notes: 'En route on active trip TRIP-2026-1127-B (demo)' }
+  { id: 'AB-2991', customer: CUSTOMERS[2], source: 'Online', service: 'Delivery', status: 'Pending Confirmation', paymentStatus: 'Pending Verification', paymentMethod: 'GCash', reference: 'DEMO-GC-PEND-01', amount: 225, assigned: 'Unassigned', hour: 11, minute: 40, notes: 'Ayala commercial order awaiting GCash check' },
+  { id: 'AB-2992', customer: CUSTOMERS[0], source: 'Messenger', service: 'Delivery', status: 'Preparing', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 180, assigned: 'Staff A', hour: 11, minute: 50, notes: 'Trees Residences Tower 9 Unit 111 refill' },
+  { id: 'AB-2993', customer: CUSTOMERS[4], source: 'Phone', service: 'Delivery', status: 'Preparing', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 270, assigned: 'Staff B', hour: 12, minute: 5, notes: 'Ayala Mercury Drug commercial refill' },
+  { id: 'AB-2994', customer: CUSTOMERS[10], source: 'Online', service: 'Delivery', status: 'Ready', paymentStatus: 'Pending Verification', paymentMethod: 'GCash', reference: 'DEMO-GC-PEND-02', amount: 195, assigned: 'Staff A', hour: 12, minute: 15, notes: 'Alkaline 3x ready for dispatch' },
+  { id: 'AB-2995', customer: CUSTOMERS[13], source: 'Messenger', service: 'Delivery', status: 'Out for Delivery', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 225, assigned: 'Staff A', hour: 12, minute: 20, notes: 'En route on active trip TRIP-2026-1127-A' },
+  { id: 'AB-2996', customer: CUSTOMERS[7], source: 'Phone', service: 'Collect & Return (Same Bottles)', status: 'Out for Delivery', paymentStatus: 'Unpaid', paymentMethod: 'Cash', reference: '', amount: 135, assigned: 'Staff B', hour: 12, minute: 28, notes: 'Collect & return same bottles — Ayala Mabini Clinic' }
 ];
 
 for (const ao of activeOperationalOrders) {
-  const items = buildItemsForAmount(ao.amount, false);
+  const items = buildItemsForAmount(ao.amount, false, ao.customer.gallonLabel.startsWith('Ayala'));
   const ts = makeIsoManila('2026-11-27', ao.hour, ao.minute);
   orders.push({
     id: ao.id,
     orderNumber: ao.id,
     customerId: ao.customer.id,
     customer: ao.customer.name,
+    gallonLabel: ao.customer.gallonLabel,
     source: ao.source,
     service: ao.service,
     status: ao.status,
@@ -503,6 +452,7 @@ for (const ao of activeOperationalOrders) {
     method: ao.paymentMethod,
     reference: ao.reference,
     amount: ao.amount,
+    deliveryFee: 0,
     totalCents: ao.amount * 100,
     ownership: 'own',
     arrangement: 'refill',
@@ -524,27 +474,9 @@ for (const ao of activeOperationalOrders) {
       arrangement: 'refill'
     }))
   });
-  if (ao.paymentStatus === 'Pending Verification') {
-    payments.push({
-      id: `PAY-${paySeq++}`,
-      order_id: ao.id,
-      customer_id: ao.customer.id,
-      customer_name: ao.customer.name,
-      method: ao.paymentMethod,
-      amount: ao.amount,
-      amount_cents: ao.amount * 100,
-      status: 'pending_verification',
-      reference: ao.reference,
-      date: '2026-11-27',
-      recorded_at: ts,
-      verified_at: null
-    });
-  }
 }
 
-// Reconcile container returns against borrowed movements (leave a realistic outstanding borrowed balance!)
 borrowedRecordPool.forEach((bMov, idx) => {
-  // Return ~78% of borrowed batches so ~22% remain genuinely outstanding with customers
   if (idx % 5 !== 4) {
     const retDate = bMov.date <= '2026-11-20'
       ? `${bMov.date.slice(0, 8)}${pad2(Math.min(27, Number(bMov.date.slice(8)) + 3))}`
@@ -564,59 +496,55 @@ borrowedRecordPool.forEach((bMov, idx) => {
   }
 });
 
-// ---------------- EXPENSES (EXACT MONTHLY TARGETS + VOIDED EXAMPLES) ----------------
-// Sep Active: 35,200 | Oct Active: 37,450 | Nov 1-27 Active: 40,300
+// Exact Monthly Expenses (Sep 35,200 | Oct 37,450 | Nov 40,300)
 const expenses = [
-  // SEPTEMBER 2026 (Loss-making month — Active total: 35,200)
-  { id: 'EXP-202609-01', date: '2026-09-02', category: 'Rent', description: 'Station commercial space monthly lease (Sep)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-0901', active: true },
-  { id: 'EXP-202609-02', date: '2026-09-05', category: 'Electricity', description: 'RO purification & booster pump electric bill', amount: 6400, paymentStatus: 'Paid', paymentMethod: 'GCash', reference: 'DEMO-GC-0905', active: true },
+  { id: 'EXP-202609-01', date: '2026-09-02', category: 'Rent', description: 'Milan Residenze station monthly lease (Sep)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-0901', active: true },
+  { id: 'EXP-202609-02', date: '2026-09-05', category: 'Electricity', description: 'RO purification & alkaline ionizer electric bill', amount: 6400, paymentStatus: 'Paid', paymentMethod: 'GCash', reference: 'DEMO-GC-0905', active: true },
   { id: 'EXP-202609-03', date: '2026-09-08', category: 'Water treatment supplies', description: 'Sediment filters, carbon media, & sanitizing seals', amount: 3150, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
   { id: 'EXP-202609-04', date: '2026-09-12', category: 'Maintenance', description: 'Emergency RO membrane flush & UV lamp replacement', amount: 2850, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202609-05', date: '2026-09-15', category: 'Wages', description: 'Operations & delivery staff mid-month payroll', amount: 5200, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202609-06', date: '2026-09-19', category: 'Fuel', description: 'Delivery tricycle & multicab fuel (Sep)', amount: 2150, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202609-07', date: '2026-09-24', category: 'Equipment', description: 'Replacement pressure gauge & dispensing valves', amount: 1150, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'INV-SEP-409', active: true },
-  { id: 'EXP-202609-08', date: '2026-09-28', category: 'Wages', description: 'Operations & delivery staff end-month payroll', amount: 4800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202609-VOID', date: '2026-09-14', category: 'Other', description: 'Duplicate filter supply receipt (voided entry)', amount: 1200, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: 'VOID-0914', active: false },
+  { id: 'EXP-202609-05', date: '2026-09-15', category: 'Wages', description: 'Operations staff mid-month payroll', amount: 5200, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202609-06', date: '2026-09-19', category: 'Fuel', description: 'Fairview delivery tricycle & multicab fuel', amount: 2150, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202609-07', date: '2026-09-24', category: 'Equipment', description: 'Replacement dispenser valves & pressure gauge', amount: 1150, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'INV-SEP-409', active: true },
+  { id: 'EXP-202609-08', date: '2026-09-28', category: 'Wages', description: 'Operations staff end-month payroll', amount: 4800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202609-VOID', date: '2026-09-14', category: 'Other', description: 'Duplicate filter receipt (voided)', amount: 1200, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: 'VOID-0914', active: false },
 
-  // OCTOBER 2026 (Recovery month — Active total: 37,450)
-  { id: 'EXP-202610-01', date: '2026-10-02', category: 'Rent', description: 'Station commercial space monthly lease (Oct)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-1002', active: true },
-  { id: 'EXP-202610-02', date: '2026-10-06', category: 'Electricity', description: 'Purification system & lighting electric bill', amount: 6850, paymentStatus: 'Paid', paymentMethod: 'GCash', reference: 'DEMO-GC-1006', active: true },
-  { id: 'EXP-202610-03', date: '2026-10-10', category: 'Water treatment supplies', description: 'Bottle caps, heat-shrink seals, & alkaline cartridges', amount: 3400, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202610-04', date: '2026-10-15', category: 'Wages', description: 'Operations & delivery staff mid-month payroll', amount: 5800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202610-05', date: '2026-10-18', category: 'Delivery and transportation', description: 'Tricycle tire service & delivery crate straps', amount: 1450, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202610-06', date: '2026-10-22', category: 'Fuel', description: 'Delivery fleet fuel allocation (Oct)', amount: 2950, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202610-07', date: '2026-10-26', category: 'Maintenance', description: 'Scheduled tank sanitization & pump checkup', amount: 1700, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'INV-OCT-118', active: true },
-  { id: 'EXP-202610-08', date: '2026-10-30', category: 'Wages', description: 'Operations & delivery staff end-month payroll', amount: 5800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202610-VOID', date: '2026-10-19', category: 'Supplies', description: 'Cancelled sticker order (voided entry)', amount: 950, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'VOID-1019', active: false },
+  { id: 'EXP-202610-01', date: '2026-10-02', category: 'Rent', description: 'Milan Residenze station monthly lease (Oct)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-1002', active: true },
+  { id: 'EXP-202610-02', date: '2026-10-06', category: 'Electricity', description: 'Purification system electric bill (Oct)', amount: 6850, paymentStatus: 'Paid', paymentMethod: 'GCash', reference: 'DEMO-GC-1006', active: true },
+  { id: 'EXP-202610-03', date: '2026-10-10', category: 'Water treatment supplies', description: 'Caps, heat-shrink seals, & alkaline cartridges', amount: 3400, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202610-04', date: '2026-10-15', category: 'Wages', description: 'Operations staff mid-month payroll', amount: 5800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202610-05', date: '2026-10-18', category: 'Delivery and transportation', description: 'Delivery vehicle tire service & crate straps', amount: 1450, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202610-06', date: '2026-10-22', category: 'Fuel', description: 'Trees Residences & Ayala route fuel (Oct)', amount: 2950, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202610-07', date: '2026-10-26', category: 'Maintenance', description: 'Scheduled tank sanitization & pump service', amount: 1700, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'INV-OCT-118', active: true },
+  { id: 'EXP-202610-08', date: '2026-10-30', category: 'Wages', description: 'Operations staff end-month payroll', amount: 5800, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202610-VOID', date: '2026-10-19', category: 'Supplies', description: 'Cancelled label print order (voided)', amount: 950, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'VOID-1019', active: false },
 
-  // NOVEMBER 1–27, 2026 (Strong performance — Active total: 40,300)
-  { id: 'EXP-202611-01', date: '2026-11-02', category: 'Rent', description: 'Station commercial space monthly lease (Nov)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-1102', active: true },
+  { id: 'EXP-202611-01', date: '2026-11-02', category: 'Rent', description: 'Milan Residenze station monthly lease (Nov)', amount: 9500, paymentStatus: 'Paid', paymentMethod: 'Bank Transfer', reference: 'DEMO-BT-1102', active: true },
   { id: 'EXP-202611-02', date: '2026-11-05', category: 'Electricity', description: 'High-output purification electric bill (Nov)', amount: 7450, paymentStatus: 'Paid', paymentMethod: 'GCash', reference: 'DEMO-GC-1105', active: true },
   { id: 'EXP-202611-03', date: '2026-11-09', category: 'Water treatment supplies', description: 'Bulk caps, seals, & multi-stage filter pack', amount: 4200, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202611-04', date: '2026-11-14', category: 'Fuel', description: 'Expanded delivery route fuel (Nov)', amount: 3650, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202611-05', date: '2026-11-15', category: 'Wages', description: 'Operations & delivery staff mid-month payroll + incentives', amount: 6400, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202611-04', date: '2026-11-14', category: 'Fuel', description: 'Fairview & Lagro delivery route fuel (Nov)', amount: 3650, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202611-05', date: '2026-11-15', category: 'Wages', description: 'Operations staff mid-month payroll + incentives', amount: 6400, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
   { id: 'EXP-202611-06', date: '2026-11-20', category: 'Delivery and transportation', description: 'Multicab oil change & route maintenance', amount: 1900, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202611-07', date: '2026-11-24', category: 'Other', description: 'Water quality microbiological lab test fee', amount: 1100, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'LAB-NOV-24', active: true },
-  { id: 'EXP-202611-08', date: '2026-11-27', category: 'Wages', description: 'Operations & delivery staff end-month payroll', amount: 6100, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
-  { id: 'EXP-202611-VOID', date: '2026-11-18', category: 'Equipment', description: 'Returned faulty faucet batch (voided entry)', amount: 1100, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'VOID-1118', active: false }
+  { id: 'EXP-202611-07', date: '2026-11-24', category: 'Other', description: 'Quezon City DOH microbiological water lab test', amount: 1100, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'LAB-NOV-24', active: true },
+  { id: 'EXP-202611-08', date: '2026-11-27', category: 'Wages', description: 'Operations staff end-month payroll', amount: 6100, paymentStatus: 'Paid', paymentMethod: 'Cash', reference: '', active: true },
+  { id: 'EXP-202611-VOID', date: '2026-11-18', category: 'Equipment', description: 'Returned faulty dispenser faucet batch (voided)', amount: 1100, paymentStatus: 'Unpaid', paymentMethod: '', reference: 'VOID-1118', active: false }
 ];
 
-// ---------------- INVENTORY & MOVEMENTS (EXACT RECONCILIATION) ----------------
+// Inventory reconciliation for all 4 real products
 const openingStock = {
-  round5: { id: 'round5', label: '5 Gallons · Round Container', opening: 82, minimum: 15 },
-  slim25: { id: 'slim25', label: '2.5 Gallons · Slim Container', opening: 26, minimum: 20 },
-  slim5: { id: 'slim5', label: '5 Gallons · Slim Container', opening: 36, minimum: 12 }
+  purified_round5: { id: 'purified_round5', label: 'Purified 5 Gal · Round Container', opening: 84, minimum: 15 },
+  purified_slim5: { id: 'purified_slim5', label: 'Purified 5 Gal · Slim Container', opening: 40, minimum: 12 },
+  alkaline5: { id: 'alkaline5', label: 'Alkaline 5 Gal · Container', opening: 28, minimum: 20 },
+  ayala_commercial5: { id: 'ayala_commercial5', label: 'Ayala Commercial 5 Gal · Container', opening: 46, minimum: 15 }
 };
 
 const inventoryMovements = [
-  { id: 'MOV-001', productId: 'round5', type: 'IN', quantity: 24, reason: 'Supplier restock — new 5G round containers', orderId: null, automatic: false, date: '2026-09-10', time: '2026-09-10T09:00:00+08:00' },
-  { id: 'MOV-002', productId: 'slim5', type: 'IN', quantity: 18, reason: 'Supplier restock — new 5G slim containers', orderId: null, automatic: false, date: '2026-10-04', time: '2026-10-04T09:30:00+08:00' },
-  { id: 'MOV-003', productId: 'slim25', type: 'OUT', quantity: 4, reason: 'Damaged spout inspection write-off (adjustment)', orderId: null, automatic: false, date: '2026-10-18', time: '2026-10-18T16:15:00+08:00' },
-  { id: 'MOV-004', productId: 'round5', type: 'IN', quantity: 20, reason: 'Supplier restock — November demand buffer', orderId: null, automatic: false, date: '2026-11-06', time: '2026-11-06T08:45:00+08:00' },
-  { id: 'MOV-005', productId: 'slim5', type: 'IN', quantity: 14, reason: 'Supplier restock — 5G slim containers', orderId: null, automatic: false, date: '2026-11-12', time: '2026-11-12T10:15:00+08:00' }
+  { id: 'MOV-001', productId: 'purified_round5', type: 'IN', quantity: 24, reason: 'Supplier restock — new 5G round containers', orderId: null, automatic: false, date: '2026-09-10', time: '2026-09-10T09:00:00+08:00' },
+  { id: 'MOV-002', productId: 'purified_slim5', type: 'IN', quantity: 18, reason: 'Supplier restock — new 5G slim containers', orderId: null, automatic: false, date: '2026-10-04', time: '2026-10-04T09:30:00+08:00' },
+  { id: 'MOV-003', productId: 'alkaline5', type: 'OUT', quantity: 4, reason: 'Damaged spout inspection write-off', orderId: null, automatic: false, date: '2026-10-18', time: '2026-10-18T16:15:00+08:00' },
+  { id: 'MOV-004', productId: 'ayala_commercial5', type: 'IN', quantity: 16, reason: 'Ayala commercial container reserve restock', orderId: null, automatic: false, date: '2026-11-06', time: '2026-11-06T08:45:00+08:00' }
 ];
 
-let movSeq = 6;
+let movSeq = 5;
 for (const cm of containerMovements) {
   if (cm.movement_type === 'sold' || cm.movement_type === 'borrowed') {
     inventoryMovements.push({
@@ -624,7 +552,7 @@ for (const cm of containerMovements) {
       productId: cm.product_id,
       type: 'OUT',
       quantity: cm.quantity,
-      reason: cm.movement_type === 'borrowed' ? 'Returnable container issued' : 'New container sold',
+      reason: cm.movement_type === 'borrowed' ? 'Store-owned lent container issued' : 'Store-owned container sold',
       orderId: cm.order_id,
       automatic: true,
       date: cm.date,
@@ -636,7 +564,7 @@ for (const cm of containerMovements) {
       productId: cm.product_id,
       type: 'IN',
       quantity: cm.quantity,
-      reason: 'Customer returnable container returned',
+      reason: 'Store-owned lent container returned',
       orderId: cm.order_id,
       automatic: false,
       date: cm.date,
@@ -645,63 +573,25 @@ for (const cm of containerMovements) {
   }
 }
 
-// Compute current stock strictly from opening + IN - OUT
-const currentQty = {
-  round5: openingStock.round5.opening,
-  slim25: openingStock.slim25.opening,
-  slim5: openingStock.slim5.opening
-};
+const currentQty = Object.fromEntries(Object.keys(openingStock).map(k => [k, openingStock[k].opening]));
 for (const m of inventoryMovements) {
   currentQty[m.productId] += m.type === 'IN' ? m.quantity : -m.quantity;
 }
-
-// Ensure slim25 is genuinely low stock (< 20) via an authentic adjustment if needed
-if (currentQty.slim25 >= 20) {
-  const adj = currentQty.slim25 - 14;
-  inventoryMovements.push({
-    id: `MOV-${String(movSeq++).padStart(3, '0')}`,
-    productId: 'slim25',
-    type: 'OUT',
-    quantity: adj,
-    reason: 'Seasonal commercial event container allocation',
-    orderId: null,
-    automatic: false,
-    date: '2026-11-23',
-    time: '2026-11-23T14:20:00+08:00'
-  });
-  currentQty.slim25 -= adj;
+if (currentQty.alkaline5 < 14) {
+  const add = 14 - currentQty.alkaline5;
+  inventoryMovements.push({ id: `MOV-${String(movSeq++).padStart(3, '0')}`, productId: 'alkaline5', type: 'IN', quantity: add, reason: 'Scheduled alkaline container replenishment', orderId: null, automatic: false, date: '2026-11-22', time: '2026-11-22T09:10:00+08:00' });
+  currentQty.alkaline5 += add;
+} else if (currentQty.alkaline5 >= 20) {
+  const adj = currentQty.alkaline5 - 16;
+  inventoryMovements.push({ id: `MOV-${String(movSeq++).padStart(3, '0')}`, productId: 'alkaline5', type: 'OUT', quantity: adj, reason: 'Commercial demo dispenser allocation', orderId: null, automatic: false, date: '2026-11-23', time: '2026-11-23T14:20:00+08:00' });
+  currentQty.alkaline5 -= adj;
 }
-
-// Keep round5 & slim5 well above minimum
-if (currentQty.round5 < 45) {
-  const add = 65 - currentQty.round5;
-  inventoryMovements.push({
-    id: `MOV-${String(movSeq++).padStart(3, '0')}`,
-    productId: 'round5',
-    type: 'IN',
-    quantity: add,
-    reason: 'Scheduled 5G round container replenishment',
-    orderId: null,
-    automatic: false,
-    date: '2026-11-19',
-    time: '2026-11-19T09:10:00+08:00'
-  });
-  currentQty.round5 += add;
-}
-if (currentQty.slim5 < 25) {
-  const add = 34 - currentQty.slim5;
-  inventoryMovements.push({
-    id: `MOV-${String(movSeq++).padStart(3, '0')}`,
-    productId: 'slim5',
-    type: 'IN',
-    quantity: add,
-    reason: 'Scheduled 5G slim container replenishment',
-    orderId: null,
-    automatic: false,
-    date: '2026-11-21',
-    time: '2026-11-21T09:30:00+08:00'
-  });
-  currentQty.slim5 += add;
+for (const [k, minSafe] of [['purified_round5', 60], ['purified_slim5', 32], ['ayala_commercial5', 36]]) {
+  if (currentQty[k] < minSafe) {
+    const add = minSafe - currentQty[k];
+    inventoryMovements.push({ id: `MOV-${String(movSeq++).padStart(3, '0')}`, productId: k, type: 'IN', quantity: add, reason: 'Scheduled station container replenishment', orderId: null, automatic: false, date: '2026-11-20', time: '2026-11-20T09:15:00+08:00' });
+    currentQty[k] += add;
+  }
 }
 
 const inventory = Object.values(openingStock).map(item => ({
@@ -712,175 +602,25 @@ const inventory = Object.values(openingStock).map(item => ({
   minimum: item.minimum
 }));
 
+const lentAssets = [
+  { id: 'DISP-AYALA-01', assetType: 'Water Dispenser', model: 'Hot & Cold Floor Dispenser', customer: 'Ayala Fairview — BDO Branch', gallonLabel: 'Ayala — BDO', quantity: 2, status: 'With Customer', updatedAt: '2026-11-27', notes: 'Lent commercial dispensers at Ayala Fairview Terraces' },
+  { id: 'DISP-AYALA-02', assetType: 'Water Dispenser', model: 'Hot & Cold Countertop Dispenser', customer: 'Ayala Fairview — Mercury Drug', gallonLabel: 'Ayala — Mercury Drug', quantity: 1, status: 'With Customer', updatedAt: '2026-11-26', notes: 'Active commercial account unit' },
+  { id: 'DISP-STATION-03', assetType: 'Water Dispenser', model: 'Hot & Cold Floor Dispenser', customer: 'Station Bay', gallonLabel: 'Milan Residenze Station', quantity: 2, status: 'Available', updatedAt: '2026-11-25', notes: 'Sanitized and ready for Ayala lending' },
+  { id: 'GAL-LENT-01', assetType: 'Store-Owned Gallon', model: '5-Gallon Round (Lent)', customer: 'Liza Navarro', gallonLabel: 'T9-111', quantity: 4, status: 'With Customer', updatedAt: '2026-11-27', notes: 'Trees Residences repeat condo customer' },
+  { id: 'GAL-LENT-02', assetType: 'Store-Owned Gallon', model: '5-Gallon Commercial (Lent)', customer: 'Ayala Fairview — Mabini Clinic', gallonLabel: 'Ayala — Mabini Clinic', quantity: 6, status: 'For Refill', updatedAt: '2026-11-27', notes: 'Returned empties queued for wash & refill' }
+];
+
 const supplies = [
   { id: 'sup-caps', name: 'Tamper-Evident Bottle Caps (pack of 100)', quantity: 14, minimum: 10 },
   { id: 'sup-seals', name: 'Heat-Shrink Neck Seals (pack of 200)', quantity: 6, minimum: 8 },
   { id: 'sup-filter', name: '5-Micron Sediment Filter Cartridges', quantity: 9, minimum: 5 }
 ];
 
-// ---------------- TRIPS & DELIVERY STOPS ----------------
 trips.push(
-  {
-    id: 'TRIP-2026-1127-A',
-    orderId: 'AB-2995',
-    customer: 'MetroFit Gym Studio',
-    address: '3F Sunrise Hub (Demo)',
-    items: '7 × 5 Gallons Round Container',
-    status: 'Out for Delivery',
-    paymentStatus: 'Unpaid',
-    amount: 245,
-    driver: 'Driver A',
-    expectedBottles: 7,
-    bottlesLoaded: 7,
-    emptiesCollected: 5,
-    collectedCash: 0,
-    remittance: 'Not collected',
-    paymentMethod: 'Cash',
-    reference: '',
-    date: '2026-11-27',
-    notes: 'Multi-stop commercial delivery in progress (demo)'
-  },
-  {
-    id: 'TRIP-2026-1127-B',
-    orderId: 'AB-2996',
-    customer: 'Sta. Clara Pharmacy',
-    address: 'G/F Medical Plaza (Demo)',
-    items: '3 × 5 Gallons Slim Container',
-    status: 'Out for Delivery',
-    paymentStatus: 'Unpaid',
-    amount: 105,
-    driver: 'Driver B',
-    expectedBottles: 3,
-    bottlesLoaded: 3,
-    emptiesCollected: 3,
-    collectedCash: 0,
-    remittance: 'Not collected',
-    paymentMethod: 'Cash',
-    reference: '',
-    date: '2026-11-27',
-    notes: 'Pickup & delivery route active (demo)'
-  },
-  {
-    id: 'TRIP-2026-1127-C',
-    orderId: 'AB-2994',
-    customer: 'BrightSteps Tutorial Center',
-    address: 'Unit 102, Civic Arcade (Demo)',
-    items: '6 × 5 Gallons Round Container',
-    status: 'Ready for Pickup',
-    paymentStatus: 'Pending Verification',
-    amount: 210,
-    driver: 'Driver A',
-    expectedBottles: 6,
-    bottlesLoaded: 6,
-    emptiesCollected: 0,
-    collectedCash: 0,
-    remittance: 'Not required',
-    paymentMethod: 'GCash',
-    reference: 'DEMO-GC-PEND-02',
-    date: '2026-11-27',
-    notes: 'GCash proof submitted — awaiting verification (demo)'
-  },
-  {
-    id: 'TRIP-2026-1127-D',
-    orderId: 'AB-2991',
-    customer: 'Mabini Dental Clinic',
-    address: '2F Plaza Commercial Bldg (Demo)',
-    items: '5 × 5 Gallons Round Container',
-    status: 'Assigned',
-    paymentStatus: 'Pending Verification',
-    amount: 175,
-    driver: 'Driver B',
-    expectedBottles: 5,
-    bottlesLoaded: 0,
-    emptiesCollected: 0,
-    collectedCash: 0,
-    remittance: 'Not required',
-    paymentMethod: 'GCash',
-    reference: 'DEMO-GC-PEND-01',
-    date: '2026-11-27',
-    notes: 'GCash reference awaiting station check (demo)'
-  },
-  {
-    id: 'TRIP-2026-1126-A',
-    orderId: 'AB-2601',
-    customer: 'Northgate Bakeshop',
-    address: 'Stall 5, Public Market Annex (Demo)',
-    items: '8 × 5 Gallons Round Container',
-    status: 'Delivered',
-    paymentStatus: 'Collected',
-    amount: 280,
-    driver: 'Driver A',
-    expectedBottles: 8,
-    bottlesLoaded: 8,
-    emptiesCollected: 8,
-    collectedCash: 280,
-    remittance: 'Awaiting Remittance',
-    paymentMethod: 'Cash',
-    reference: '',
-    date: '2026-11-26',
-    notes: 'COD cash collected — awaiting handover to manager (demo)'
-  },
-  {
-    id: 'TRIP-2026-1126-B',
-    orderId: 'AB-2602',
-    customer: 'Kuya Ben Carinderia',
-    address: 'Corner Rizal & Mabini Ave (Demo)',
-    items: '6 × 5 Gallons Slim Container',
-    status: 'Delivered',
-    paymentStatus: 'Collected',
-    amount: 210,
-    driver: 'Driver B',
-    expectedBottles: 6,
-    bottlesLoaded: 6,
-    emptiesCollected: 6,
-    collectedCash: 210,
-    remittance: 'Awaiting Remittance',
-    paymentMethod: 'Cash',
-    reference: '',
-    date: '2026-11-26',
-    notes: 'COD cash collected — awaiting remittance (demo)'
-  },
-  {
-    id: 'TRIP-2026-1125-FAIL',
-    orderId: 'AB-2590',
-    customer: 'Ramon Delgado',
-    address: '42 Kamagong Drive (Demo)',
-    items: '3 × 5 Gallons Round Container',
-    status: 'Failed Delivery',
-    paymentStatus: 'Unpaid',
-    amount: 105,
-    driver: 'Driver A',
-    expectedBottles: 3,
-    bottlesLoaded: 3,
-    emptiesCollected: 0,
-    collectedCash: 0,
-    remittance: 'Not collected',
-    paymentMethod: 'Cash',
-    reference: '',
-    failureReason: 'Customer not available at gate — rescheduled for next run',
-    date: '2026-11-25',
-    notes: 'Returned full bottles to station bay (demo)'
-  },
-  {
-    id: 'TRIP-2026-1028-DONE',
-    orderId: 'AB-2380',
-    customer: 'Liza Navarro',
-    address: 'Block 4 Lot 12, Sampaguita St (Demo)',
-    items: '4 × 5 Gallons Round Container',
-    status: 'Delivered',
-    paymentStatus: 'Paid',
-    amount: 140,
-    driver: 'Driver A',
-    expectedBottles: 4,
-    bottlesLoaded: 4,
-    emptiesCollected: 4,
-    collectedCash: 140,
-    remittance: 'Remitted',
-    paymentMethod: 'Cash',
-    reference: '',
-    date: '2026-10-28',
-    notes: 'Completed & remitted October run (demo)'
-  }
+  { id: 'TRIP-2026-1127-A', orderId: 'AB-2995', customer: 'MetroFit Studio Fairview', gallonLabel: 'MetroFit Studio', address: '3F Commonwealth Plaza, Fairview, QC', items: '5 × Purified 5 Gal', status: 'Out for Delivery', paymentStatus: 'Unpaid', amount: 225, driver: 'Staff A', expectedBottles: 5, bottlesLoaded: 5, emptiesCollected: 5, collectedCash: 0, remittance: 'Not collected', paymentMethod: 'Cash', reference: '', date: '2026-11-27', notes: 'Commercial delivery in progress' },
+  { id: 'TRIP-2026-1127-B', orderId: 'AB-2996', customer: 'Ayala Fairview — Mabini Clinic', gallonLabel: 'Ayala — Mabini Clinic', address: '2F Ayala Fairview Terraces, QC', items: '3 × Ayala Commercial 5 Gal', status: 'Out for Delivery', paymentStatus: 'Unpaid', amount: 135, driver: 'Staff B', expectedBottles: 3, bottlesLoaded: 3, emptiesCollected: 3, collectedCash: 0, remittance: 'Not collected', paymentMethod: 'Cash', reference: '', date: '2026-11-27', notes: 'Collect & return same bottles' },
+  { id: 'TRIP-2026-1126-A', orderId: 'AB-2601', customer: 'Ayala Fairview — Mercury Drug', gallonLabel: 'Ayala — Mercury Drug', address: 'LGF Ayala Fairview Terraces, QC', items: '8 × Ayala Commercial 5 Gal', status: 'Delivered', paymentStatus: 'Collected', amount: 360, driver: 'Staff A', expectedBottles: 8, bottlesLoaded: 8, emptiesCollected: 8, collectedCash: 360, remittance: 'Awaiting Remittance', paymentMethod: 'Cash', reference: '', date: '2026-11-26', notes: 'COD cash collected — awaiting handover' },
+  { id: 'TRIP-2026-1125-FAIL', orderId: 'AB-2590', customer: 'Ramon Delgado', gallonLabel: 'T7-215', address: 'Tower 7 Unit 215, Trees Residences, QC', items: '3 × Purified 5 Gal', status: 'Failed Delivery', paymentStatus: 'Unpaid', amount: 135, driver: 'Staff A', expectedBottles: 3, bottlesLoaded: 3, emptiesCollected: 0, collectedCash: 0, remittance: 'Not collected', paymentMethod: 'Cash', reference: '', failureReason: 'Unit occupant unavailable at lobby — rescheduled', date: '2026-11-25', notes: 'Returned full containers to Milan Residenze station' }
 );
 
 trips.forEach((t, idx) => {
@@ -889,6 +629,7 @@ trips.forEach((t, idx) => {
     trip_id: t.id,
     order_id: t.orderId,
     customer_name: t.customer,
+    gallon_label: t.gallonLabel,
     address: t.address,
     delivery_status: t.status,
     empties_collected: t.emptiesCollected,
@@ -897,28 +638,21 @@ trips.forEach((t, idx) => {
   });
 });
 
-// Sort orders newest first for clean UI listing
-orders.sort((a, b) => {
-  const da = a.created_at || `${a.date}T00:00:00+08:00`;
-  const db = b.created_at || `${b.date}T00:00:00+08:00`;
-  return db.localeCompare(da) || b.id.localeCompare(a.id);
-});
-
+orders.sort((a, b) => (b.created_at || `${b.date}T00:00:00+08:00`).localeCompare(a.created_at || `${a.date}T00:00:00+08:00`) || b.id.localeCompare(a.id));
 inventoryMovements.sort((a, b) => b.time.localeCompare(a.time));
 
 const notifications = [
-  { id: 'NOTIF-01', severity: 'critical', title: 'Low stock: 2.5 Gallons Slim Container', message: `Only ${currentQty.slim25} containers on hand (minimum threshold: 20).`, date: '2026-11-27', read: false },
+  { id: 'NOTIF-01', severity: 'critical', title: 'Low stock: Alkaline 5-Gallon Container', message: `Only ${currentQty.alkaline5} containers on hand (minimum threshold: 20).`, date: '2026-11-27', read: false },
   { id: 'NOTIF-02', severity: 'warning', title: '2 GCash proofs pending verification', message: 'Check references DEMO-GC-PEND-01 and DEMO-GC-PEND-02 before marking Paid.', date: '2026-11-27', read: false },
-  { id: 'NOTIF-03', severity: 'warning', title: 'Driver COD cash awaiting remittance (₱490)', message: 'Driver A (₱280) and Driver B (₱210) have unremitted cash collections.', date: '2026-11-26', read: false },
-  { id: 'NOTIF-04', severity: 'info', title: 'Failed delivery rescheduled', message: 'TRIP-2026-1125-FAIL reported gate closed; bottles returned safely.', date: '2026-11-25', read: true }
+  { id: 'NOTIF-03', severity: 'warning', title: 'Driver COD cash awaiting remittance (₱360)', message: 'Staff A collected ₱360 COD from Ayala Mercury Drug.', date: '2026-11-26', read: false }
 ];
 
 const dataset = {
   metadata: {
-    name: 'AquaBest Three-Month Synthetic Demonstration Dataset',
-    version: '2026.11.27-v1',
+    name: 'AquaBest Milan Residenze Three-Month Synthetic Dataset',
+    version: '2026.11.29-v2',
     synthetic: true,
-    disclaimer: 'All customer names, contact numbers, orders, payments, expenses, and trips are synthetic demonstration records — never real business transactions.',
+    disclaimer: 'Synthetic demonstration records aligned to AquaBest Milan Residenze, Fairview, Quezon City pricing (₱45 Purified, ₱65 Alkaline, ₱45 Ayala Commercial).',
     timezone: 'Asia/Manila',
     coverage: { start: '2026-09-01', end: '2026-11-27' },
     scenarios: {
@@ -929,15 +663,16 @@ const dataset = {
   },
   demo_as_of: '2026-11-27',
   business: {
-    name: 'AquaBest Water Refilling Station (Demo)',
-    branch: 'Main Station — Synthetic Demonstration Branch',
+    name: 'AquaBest Water Refilling Station — Milan Residenze',
+    branch: 'Milan Residenze, Fairview, Quezon City',
     currency: 'PHP',
     timezone: 'Asia/Manila'
   },
   operational_settings: {
     deliveryFee: '0',
+    distantSubdivisionFee: '20',
     lowStock: '15',
-    hours: '7:00 AM – 7:00 PM (Mon–Sun · Demo)'
+    hours: '7:00 AM – 7:00 PM (Mon–Sun · Milan Residenze, Fairview, QC)'
   },
   employees: EMPLOYEES,
   customers: CUSTOMERS,
@@ -947,6 +682,7 @@ const dataset = {
   payments,
   expenses,
   inventory,
+  lent_assets: lentAssets,
   supplies,
   inventory_movements: inventoryMovements,
   container_movements: containerMovements,
@@ -958,7 +694,6 @@ const dataset = {
 fs.mkdirSync(path.dirname(OUT_PATH), { recursive: true });
 fs.writeFileSync(OUT_PATH, JSON.stringify(dataset, null, 2));
 
-// Immediate reconciliation printout
 for (const mk of ['2026-09', '2026-10', '2026-11']) {
   const mOrders = orders.filter(o => o.date.startsWith(mk) && ['Completed', 'Delivered'].includes(o.status));
   const compSales = mOrders.reduce((s, o) => s + o.amount, 0);
@@ -967,8 +702,5 @@ for (const mk of ['2026-09', '2026-10', '2026-11']) {
   const exp = expenses.filter(e => e.date.startsWith(mk) && e.active !== false).reduce((s, e) => s + e.amount, 0);
   console.log(`${mk}: completedSales=₱${compSales} | paid=₱${paid} | unpaid=₱${unpaid} | expenses=₱${exp} | opResult=₱${compSales - exp} | count=${mOrders.length}`);
 }
-const borrowed = containerMovements.filter(c => c.movement_type === 'borrowed').reduce((s, c) => s + c.quantity, 0);
-const returned = containerMovements.filter(c => c.movement_type === 'returned').reduce((s, c) => s + c.quantity, 0);
-console.log(`Containers: borrowed=${borrowed}, returned=${returned}, outstanding=${borrowed - returned}`);
 console.log('Inventory ending:', inventory.map(i => `${i.id}=${i.quantity}(min ${i.minimum})`).join(', '));
-console.log(`Wrote ${OUT_PATH} (${orders.length} orders, ${expenses.length} expenses, ${inventoryMovements.length} stock movements)`);
+console.log(`Wrote ${OUT_PATH} (${orders.length} orders, ${lentAssets.length} lent assets)`);

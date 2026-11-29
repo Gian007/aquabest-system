@@ -1,0 +1,26 @@
+{
+  "appId": "com.aquabest.fairview",
+  "appName": "AquaBest",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "capacitor",
+    "cleartext": true,
+    "allowNavigation": ["*"]
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#f5f9ff"
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "backgroundColor": "#f5f9ff"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "LIGHT",
+      "backgroundColor": "#0f295c"
+    }
+  }
+}

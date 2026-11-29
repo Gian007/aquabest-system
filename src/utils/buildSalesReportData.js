@@ -1,10 +1,20 @@
-import { DEMO_PRODUCTS } from '../data/managerDemo.js';
+import { DEMO_PRODUCTS, getCatalogUnitCost, resolveProduct } from '../data/managerDemo.js';
 import { getPeriodRange, filterByDateRange } from './reportDateUtils.js';
 import { getPeriodLabel, getPeriodFilename } from './dateUtils.js';
 
 const amountOf = record => {
   const amount = Number(record?.amount);
   return Number.isFinite(amount) ? amount : 0;
+};
+
+const orderItemCostOf = order => {
+  if (!Array.isArray(order?.items) || !order.items.length) return 0;
+  return order.items.reduce((sum, item) => {
+    const qty = Number(item?.quantity) || 0;
+    if (qty <= 0) return sum;
+    const unitCost = getCatalogUnitCost(item.sizeId, item.ownership || order.ownership || 'own', item.arrangement || order.arrangement || 'refill');
+    return sum + qty * unitCost;
+  }, 0);
 };
 
 const sumAmounts = records => records.reduce((sum, record) => sum + amountOf(record), 0);
@@ -90,7 +100,8 @@ function createProductBreakdown(records) {
     (Array.isArray(order.items) ? order.items : []).forEach(item => {
       const quantity = Number(item.quantity);
       if (!item.sizeId || !Number.isFinite(quantity) || quantity <= 0) return;
-      quantities[item.sizeId] = (quantities[item.sizeId] || 0) + quantity;
+      const canonical = resolveProduct(item.sizeId)?.id || item.sizeId;
+      quantities[canonical] = (quantities[canonical] || 0) + quantity;
       totalQuantity += quantity;
     });
   });
@@ -148,8 +159,11 @@ export function buildSalesReportData({
   const unpaidExpenses = sumAmounts(unpaidExpenseRecords);
   const unrecordedStatusExpenses = sumAmounts(unclassifiedExpenseRecords);
   const collectionsAfterPaidExpenses = verifiedCollected - paidExpenses;
-  // Recorded Operating Result (Demo): completed sales minus active recorded expenses (not audited net profit)
+  const itemCosts = completedPeriodOrders.reduce((sum, order) => sum + orderItemCostOf(order), 0);
+  // Recorded Operating Result (Demo): completed sales minus active recorded expenses
   const recordedOperatingResult = completedSales - recordedExpenses;
+  // Net Profit (Sales minus item costs & active expenses)
+  const netProfit = completedSales - itemCosts - recordedExpenses;
 
   const totalOrders = periodOrders.length;
   const cancelledOrdersCount = cancelledOrders.length;
@@ -213,7 +227,9 @@ export function buildSalesReportData({
     unpaidExpenses,
     unrecordedStatusExpenses,
     collectionsAfterPaidExpenses,
+    itemCosts,
     recordedOperatingResult,
+    netProfit,
     totalOrders,
     cancelledOrdersCount,
     paidOrdersCount,

@@ -1,0 +1,571 @@
+/* ============================================================================
+   AquaBest Mobile-First Design System (Capacitor + Web)
+   Craft Pillars:
+   - Emil Kowalski Motion: tactile 150ms spring press states, damped sheet rise
+   - Impeccable Typography: tabular numerals, >= 16px inputs on touch devices
+   - Taste Product Craft: aquatic precision palette, subtle layered surfaces
+   ============================================================================ */
+
+:root {
+  --ab-navy: #0f295c;
+  --ab-navy-mid: #1b3a7a;
+  --ab-blue: #1666d5;
+  --ab-aqua: #0d94b8;
+  --ab-aqua-soft: #e6f6fa;
+  --ab-surface: #f5f9ff;
+  --ab-card: #ffffff;
+  --ab-border: #dce6f2;
+  --ab-ink: #102446;
+  --ab-muted: #586c86;
+  --ab-emerald: #0d7a52;
+  --ab-emerald-bg: #e7f7f0;
+  --ab-amber: #b4690e;
+  --ab-amber-bg: #fff5e3;
+  --ab-danger: #b42318;
+  --ab-danger-bg: #fef0ef;
+  --ab-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ab-safe-top: env(safe-area-inset-top, 0px);
+  --ab-safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html,
+body,
+#root {
+  max-width: 100%;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: var(--ab-surface);
+  color: var(--ab-ink);
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.tnum,
+.tabular-money {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Safe-Area Insets for Capacitor / Notched Mobile Viewports */
+.customer-header,
+.mgmt-header {
+  padding-top: var(--ab-safe-top);
+}
+
+.onboarding-shell {
+  padding-top: max(20px, calc(12px + var(--ab-safe-top)));
+  padding-bottom: max(28px, calc(16px + var(--ab-safe-bottom)));
+}
+
+.business-auth {
+  padding-top: var(--ab-safe-top);
+  padding-bottom: var(--ab-safe-bottom);
+}
+
+.mgmt-bottom,
+.staffapp-bottom {
+  padding-bottom: max(8px, var(--ab-safe-bottom));
+}
+
+.mgmt-main,
+.staffapp-main,
+.customer-main {
+  padding-bottom: max(86px, calc(76px + var(--ab-safe-bottom)));
+}
+
+/* Touch Ergonomics & Anti-Zoom Input Rules (>= 44px targets, >= 16px input text) */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    min-height: 44px;
+  }
+}
+
+button {
+  touch-action: manipulation;
+  transition: transform 150ms var(--ab-ease-spring), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.mgmt-btn,
+.staffapp-primary,
+.staffapp-secondary,
+.staffapp-pos-submit,
+.manager-control-primary,
+.manager-control-secondary,
+.order-primary,
+.order-secondary,
+.mgmt-icobtn,
+.mgmt-qty button,
+.bottle-qty button {
+  min-height: 44px;
+}
+
+.mgmt-icobtn,
+.mgmt-qty button,
+.bottle-qty button {
+  min-width: 40px;
+}
+
+/* Sheet & Modal Choreography */
+@keyframes abSheetRise {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes abBackdropFade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.mgmt-drawer,
+.staffapp-overlay,
+.manager-simple-overlay,
+.staffapp-filter-backdrop {
+  animation: abBackdropFade 160ms ease-out;
+}
+
+.mgmt-sheet,
+.staffapp-sheet,
+.manager-simple-sheet,
+.staffapp-filter-sheet {
+  animation: abSheetRise 220ms var(--ab-ease-spring);
+  padding-bottom: max(20px, calc(14px + var(--ab-safe-bottom)));
+}
+
+/* Header Role Chip & Unread Badge */
+.mgmt-role-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: #edf4ff;
+  border: 1px solid #d4e3fa;
+  color: var(--ab-navy);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.mgmt-role-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ab-emerald);
+  box-shadow: 0 0 0 3px rgba(13, 122, 82, 0.16);
+}
+
+.mgmt-icobtn {
+  position: relative;
+}
+
+.mgmt-icobtn-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #d92d20;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  line-height: 1;
+}
+
+/* Gallon Label Tag */
+.gallon-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--ab-aqua-soft);
+  border: 1px solid #bfe7f2;
+  color: #0b5d75;
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+/* Instant Walk-in Counter Banner */
+.walkin-instant-pill {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--ab-emerald-bg);
+  border: 1px solid #bce8d5;
+  color: #09593b;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.walkin-instant-pill svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--ab-emerald);
+}
+
+/* Multi-Channel Payment Totals Strip (Cash / GCash / Bank Transfer) */
+.owner-channel-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.owner-channel-pill {
+  background: #ffffff;
+  border: 1px solid var(--ab-border);
+  border-radius: 14px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.owner-channel-pill span {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ab-muted);
+}
+
+.owner-channel-pill strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ab-navy);
+  overflow-wrap: anywhere;
+}
+
+.owner-channel-pill small {
+  font-size: 11px;
+  color: var(--ab-muted);
+  line-height: 1.3;
+}
+
+@media (max-width: 440px) {
+  .owner-channel-strip {
+    grid-template-columns: 1fr;
+  }
+  .owner-channel-pill {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+  .owner-channel-pill small {
+    width: 100%;
+  }
+}
+
+/* Customer Auth & Mandatory Email Verification UI */
+.onboarding-station-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #e9f3ff;
+  color: var(--ab-navy-mid);
+  font-size: 11px !important;
+  font-weight: 700;
+}
+
+.onboarding-mode-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: #e5effb;
+  border-radius: 14px;
+}
+
+.onboarding-mode-switch button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: #4b617d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.onboarding-mode-switch button.active {
+  background: #ffffff;
+  color: var(--ab-navy);
+  box-shadow: 0 2px 8px rgba(15, 41, 92, 0.08);
+}
+
+.field-password {
+  padding-right: 6px;
+}
+
+.pw-toggle-btn {
+  min-width: 40px;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--ab-muted);
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+
+.pw-strength {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: #f3f7fc;
+  color: var(--ab-muted);
+}
+
+.pw-strength-3,
+.pw-strength-4 {
+  background: var(--ab-emerald-bg);
+  color: var(--ab-emerald);
+}
+
+.pw-strength-0,
+.pw-strength-1 {
+  background: var(--ab-danger-bg);
+  color: var(--ab-danger);
+}
+
+.field-warn {
+  color: var(--ab-danger) !important;
+}
+
+.onboarding-demo-box {
+  margin-top: 6px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px dashed #b9d1f0;
+  display: grid;
+  gap: 6px;
+}
+
+.onboarding-demo-box strong {
+  font-size: 13px;
+  color: var(--ab-navy);
+}
+
+.onboarding-demo-box p {
+  margin: 0;
+  font-size: 12px;
+  color: var(--ab-muted);
+  overflow-wrap: anywhere;
+}
+
+.onboarding-demo-fill {
+  min-height: 44px;
+  border: 1px solid #c3d9f7;
+  border-radius: 10px;
+  background: #f1f7ff;
+  color: var(--ab-blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.onboarding-local-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #eef6ff;
+  border: 1px solid #c4ddfc;
+  font-size: 13px;
+  color: var(--ab-navy);
+}
+
+.onboarding-local-code strong {
+  font-size: 19px;
+  letter-spacing: 3px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ab-blue);
+}
+
+.onboarding-verify-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.onboarding-text-action {
+  min-height: 44px;
+  border: 1px solid var(--ab-border);
+  border-radius: 11px;
+  background: #ffffff;
+  color: var(--ab-blue);
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.onboarding-text-action.muted {
+  color: var(--ab-muted);
+  font-weight: 600;
+}
+
+/* Customer Header Account & Unverified Blocker Banners */
+.customer-menu-account {
+  padding: 12px;
+  margin-bottom: 6px;
+  border-radius: 12px;
+  background: #f2f7ff;
+  display: grid;
+  gap: 3px;
+}
+
+.customer-menu-account strong {
+  font-size: 14px;
+  color: var(--ab-navy);
+}
+
+.customer-menu-account small {
+  font-size: 12px;
+  color: var(--ab-muted);
+  overflow-wrap: anywhere;
+}
+
+.customer-verify-pill {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.customer-verify-pill.verified {
+  background: var(--ab-emerald-bg);
+  color: var(--ab-emerald);
+}
+
+.customer-verify-pill.unverified {
+  background: var(--ab-amber-bg);
+  color: var(--ab-amber);
+}
+
+.customer-menu-signout {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 8px;
+  color: var(--ab-danger) !important;
+  font-weight: 700;
+}
+
+.customer-unverified-banner {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--ab-amber-bg);
+  border: 1px solid #f4d399;
+  color: #7c4706;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+
+.customer-unverified-banner button {
+  margin-left: auto;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ab-navy);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.order-verify-blocker {
+  padding: 15px;
+  border-radius: 16px;
+  background: var(--ab-danger-bg);
+  border: 1px solid #f7c7c3;
+  color: #8f1d14;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.order-verify-blocker strong {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 3px;
+}
+
+.order-verify-blocker p {
+  margin: 0 0 10px;
+  font-size: 13px;
+}
+
+.ownership-grid-3 {
+  grid-template-columns: 1fr !important;
+}
+
+@media (min-width: 640px) {
+  .ownership-grid-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+.delivery-zone-box {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f3f8fe;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

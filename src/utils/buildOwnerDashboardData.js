@@ -1,4 +1,4 @@
-import { DEMO_PRODUCTS } from '../data/managerDemo.js';
+import { DEMO_PRODUCTS, getCatalogUnitCost, resolveProduct } from '../data/managerDemo.js';
 import {
   parseLocalDate,
   formatLocalDate,
@@ -216,9 +216,9 @@ export function buildGallonActivity({
 }) {
   const activeOrders = periodOrders.filter(o => o.status !== 'Cancelled');
 
-  // 1. Gallons Refilled: completed/ready refills excluding new container purchases
+  // 1. Gallons Refilled: completed/ready refills excluding store-owned sold container purchases
   const gallonsRefilled = activeOrders.reduce((sum, o) => {
-    const isPurchase = o.ownership === 'store' && o.arrangement === 'purchase';
+    const isPurchase = o.ownership === 'sold' || (o.ownership === 'store' && o.arrangement === 'purchase');
     if (isPurchase) return sum;
     const isRefillDone =
       REFILL_COMPLETED_STATUSES.has(o.status) ||
@@ -227,9 +227,9 @@ export function buildGallonActivity({
     return isRefillDone ? sum + sumOrderQty(o) : sum;
   }, 0);
 
-  // 2. New Gallons Sold: explicit store-owned purchase orders only
+  // 2. New Gallons Sold: explicit store-owned sold/purchase orders only
   const newGallonsSold = activeOrders.reduce((sum, o) => {
-    if (o.ownership === 'store' && o.arrangement === 'purchase') {
+    if (o.ownership === 'sold' || (o.ownership === 'store' && o.arrangement === 'purchase')) {
       return sum + sumOrderQty(o);
     }
     return sum;
@@ -268,7 +268,7 @@ export function buildGallonActivity({
     outstandingBorrowed = Math.max(0, totalBorrowed - totalReturned);
   } else {
     gallonsBorrowed = activeOrders.reduce((sum, o) => {
-      if (o.ownership === 'store' && o.arrangement === 'returnable') {
+      if (o.ownership === 'lent' || (o.ownership === 'store' && o.arrangement === 'returnable')) {
         return sum + sumOrderQty(o);
       }
       return sum;
@@ -288,7 +288,7 @@ export function buildGallonActivity({
   // 6. Current Container Inventory
   const totalAvailableStock = stock.reduce((sum, s) => sum + (Number(s.quantity) || 0), 0);
   const stockItems = stock.map(s => {
-    const prod = DEMO_PRODUCTS.find(p => p.id === s.id);
+    const prod = resolveProduct(s.id) || DEMO_PRODUCTS.find(p => p.id === s.id);
     return {
       id: s.id,
       label: prod ? `${prod.label} · ${prod.shape}` : (s.label || s.id),
@@ -344,6 +344,11 @@ export function buildOwnerDashboardData({
   let outstandingBalance = 0;
   let recordedExpenses = 0;
   let recordedOperatingResult = 0;
+  let itemCosts = 0;
+  let netProfit = 0;
+  let paymentBreakdown = { Cash: { recorded: 0, verified: 0, count: 0 }, GCash: { recorded: 0, verified: 0, count: 0 }, 'Bank Transfer': { recorded: 0, verified: 0, count: 0 } };
+
+  const computeCost = list => list.reduce((sum, o) => sum + (Array.isArray(o.items) ? o.items.reduce((s, i) => s + (Number(i.quantity) || 0) * getCatalogUnitCost(i.sizeId, i.ownership || o.ownership || 'own', i.arrangement || o.arrangement || 'refill'), 0) : 0), 0);
 
   if (period === 'Custom' || (period !== 'All Time' && range.endDate < getPeriodRange(period, safeAnchor, orders).endDate)) {
     periodOrders = filterByDateRange(orders, range.startDate, range.endDate);
@@ -357,7 +362,11 @@ export function buildOwnerDashboardData({
     unpaidCompletedSales = completedOrders.filter(o => o.paymentStatus === 'Unpaid').reduce((s, o) => s + (Number(o.amount) || 0), 0);
     outstandingBalance = activeOrders.filter(o => o.paymentStatus === 'Unpaid').reduce((s, o) => s + (Number(o.amount) || 0), 0);
     recordedExpenses = periodExpenses.filter(e => e.active !== false).reduce((s, e) => s + (Number(e.amount) || 0), 0);
+    itemCosts = computeCost(completedOrders);
     recordedOperatingResult = completedSales - recordedExpenses;
+    netProfit = completedSales - itemCosts - recordedExpenses;
+    const sharedBreak = buildSalesReportData({ orders: completedOrders, expenses: periodExpenses, period: 'All Time', anchorDate: safeAnchor });
+    paymentBreakdown = sharedBreak.paymentBreakdown;
   } else {
     const shared = buildSalesReportData({ orders, expenses, period, anchorDate: safeAnchor });
     periodOrders = shared.periodOrders;
@@ -369,7 +378,10 @@ export function buildOwnerDashboardData({
     unpaidCompletedSales = shared.unpaidCompletedSales;
     outstandingBalance = shared.outstandingBalance;
     recordedExpenses = shared.recordedExpenses;
+    itemCosts = shared.itemCosts;
     recordedOperatingResult = shared.recordedOperatingResult;
+    netProfit = shared.netProfit;
+    paymentBreakdown = shared.paymentBreakdown;
   }
 
   const activeOrders = periodOrders.filter(o => o.status !== 'Cancelled');
@@ -433,7 +445,10 @@ export function buildOwnerDashboardData({
       unpaidCompletedSales,
       outstandingBalance,
       recordedExpenses,
-      recordedOperatingResult
+      itemCosts,
+      recordedOperatingResult,
+      netProfit,
+      paymentBreakdown
     },
     previousComparison,
     chart,

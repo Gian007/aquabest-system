@@ -1,12 +1,14 @@
-import { useState } from 'react';
-import { FiArrowRight, FiDroplet, FiShield, FiActivity, FiMapPin } from 'react-icons/fi';
+import { useEffect, useState } from 'react';
+import { FiArrowRight, FiDroplet, FiShield, FiActivity, FiMapPin, FiAlertTriangle } from 'react-icons/fi';
 import NavBarCustomer from './Component_Customer/navBarCustomer.jsx';
 import CustomerOnboarding from './Component_Customer/CustomerOnboarding.jsx';
 import OrderWaterStep1 from './Component_Customer/OrderWaterStep1.jsx';
 import OrderDetailsStep2 from './Component_Customer/OrderDetailsStep2.jsx';
 import ReviewOrderStep3 from './Component_Customer/ReviewOrderStep3.jsx';
 import MyOrders from './Component_Customer/MyOrders.jsx';
-import { calculateOrderTotal } from './Component_Customer/orderData.js';
+import { calculateOrderTotal, isDelivery } from './Component_Customer/orderData.js';
+import { canCustomerPlaceOrder, getCustomerSession, signOutCustomer } from '../services/customerAuth.js';
+import { managementDataAdapter } from '../services/managementDataAdapter.js';
 import sampleData from '../data/sampleData.json';
 import model from '../assets/Model_Imgs/model.png';
 import explainingModel from '../assets/Model_Imgs/ExplainingModel.png';
@@ -17,97 +19,418 @@ import './customerWeb.css';
 import './orderFlow.css';
 import './onboarding.css';
 
-const tips=['Keep drinking water within reach throughout your day.','Wash reusable water bottles regularly.','Store drinking water in clean, covered containers.'];
-const makeDraft = (customer, quantities={round5:0,slim25:0,slim5:0})=>({
-  ownership:'own', arrangement:'purchase', quantities, service:'pickup-return',
-  paymentMethod:'Cash', paymentReference:'',
-  details:{address:customer?.address?.street||'',barangay:customer?.address?.barangay||'',landmark:customer?.address?.landmark||'',name:customer?.fullName||'',phone:customer?.phone||'',date:'',time:'',notes:''},
+const CUSTOMER_ORDERS_KEY = 'aquabest-customer-orders-v2';
+const tips = [
+  'Keep drinking water within reach throughout your day.',
+  'Wash reusable 5-gallon containers regularly and keep caps sealed.',
+  'Add your unit or gallon label (e.g. T9-111) so riders return your exact containers.'
+];
+
+const emptyQuantities = () => ({
+  purified_round5: 0,
+  purified_slim5: 0,
+  alkaline5: 0,
+  ayala_commercial5: 0
 });
-export default function CustomerWeb(){
-  const [customer,setCustomer]=useState(null);
-  const [page,setPage]=useState('home');
-  const [step,setStep]=useState(1);
-  const [draft,setDraft]=useState(()=>makeDraft(null));
-  const [orders,setOrders]=useState(sampleData.orders);
-  const [notice,setNotice]=useState('');
-  const scrollTop=()=>window.scrollTo(0,0);
-  const onOnboard=(next)=>{setCustomer(next);setDraft(makeDraft(next));setPage('home');scrollTop();};
-  const goHome=()=>{setPage('home');setNotice('');scrollTop();};
-  const goOrders=()=>{setPage('orders');setNotice('');scrollTop();};
-  const startOrder=(ownership='own',quantities)=>{
-    const ongoing=orders.filter(o=>!['Completed','Cancelled'].includes(o.status));
-    setNotice(ongoing.length?'You already have '+ongoing.length+' ongoing order(s). Check My Orders before submitting another request.':'');
-    setDraft({...makeDraft(customer,quantities),ownership,service:ownership==='own'?'pickup-return':'delivery'});
-    setStep(1);setPage('order');scrollTop();
-  };
-  const onReorder=(order)=>{
-    const quantities={round5:0,slim25:0,slim5:0};
-    for(const item of order.items) if(Object.hasOwn(quantities,item.sizeId)) quantities[item.sizeId]=item.quantity;
-    startOrder('own',quantities);
-  };
-  const updateDraft=partial=>setDraft(current=>({...current,...partial}));
-  const moveStep=next=>{setStep(next);scrollTop();};
-  const previewRequest=()=>{
-    // This is an in-memory sample record. No server request is made.
-    const totalAmount = calculateOrderTotal(draft.quantities, draft.ownership, draft.arrangement);
-    const order={
-      id:'LOCAL-'+String(Date.now()).slice(-6),createdAt:new Date().toLocaleDateString('en-CA'),customerId:customer?.id,
-      status:'Pending Confirmation',paymentStatus:'Unpaid',paymentMethod:draft.paymentMethod||'Cash',paymentReference:draft.paymentReference||'',
-      ownership:draft.ownership,arrangement:draft.arrangement,totalAmount,
-      currentStep:0,service:draft.service,
-      items:Object.entries(draft.quantities).filter(([,quantity])=>quantity>0).map(([sizeId,quantity])=>({sizeId,quantity})),sample:true
+
+const makeDraft = (customer, quantities = emptyQuantities()) => ({
+  ownership: 'own',
+  arrangement: 'refill',
+  quantities: { ...emptyQuantities(), ...quantities },
+  service: 'pickup-return',
+  deliveryFee: 0,
+  paymentMethod: 'Cash',
+  paymentReference: '',
+  details: {
+    address: customer?.address?.street || '',
+    barangay: customer?.address?.barangay || 'Fairview',
+    landmark: customer?.address?.landmark || '',
+    gallonLabel: customer?.gallonLabel || '',
+    name: customer?.fullName || '',
+    phone: customer?.phone || '',
+    date: new Date().toLocaleDateString('en-CA'),
+    time: 'Morning (9 AM–12 PM)',
+    notes: ''
+  }
+});
+
+const readSavedOrders = () => {
+  try {
+    const raw = window.localStorage.getItem(CUSTOMER_ORDERS_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    }
+  } catch {
+    // Fallback to sampleData
+  }
+  return sampleData.orders;
+};
+
+export default function CustomerWeb() {
+  const [customer, setCustomer] = useState(() => getCustomerSession());
+  const [showAuthGate, setShowAuthGate] = useState(false);
+  const [page, setPage] = useState('home');
+  const [step, setStep] = useState(1);
+  const [draft, setDraft] = useState(() => makeDraft(getCustomerSession()));
+  const [orders, setOrders] = useState(readSavedOrders);
+  const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(CUSTOMER_ORDERS_KEY, JSON.stringify(orders));
+    } catch {
+      // Ignore quota issues
+    }
+  }, [orders]);
+
+  // Sync live orders & status updates from SQLite/adapter into Customer My Orders
+  useEffect(() => {
+    const syncStatuses = async () => {
+      try {
+        const ws = await managementDataAdapter.loadWorkspace();
+        if (!Array.isArray(ws?.orders)) return;
+        const mapById = new Map(ws.orders.map((o) => [o.id, o]));
+        const matchingFromServer = !managementDataAdapter.isDemo && customer
+          ? ws.orders
+              .filter(
+                (o) =>
+                  (customer.id && o.customerId === customer.id) ||
+                  (customer.fullName && String(o.customer || '').toLowerCase() === customer.fullName.toLowerCase()) ||
+                  (customer.gallonLabel && o.gallonLabel && o.gallonLabel.toLowerCase() === customer.gallonLabel.toLowerCase())
+              )
+              .map((o) => ({
+                id: o.id,
+                createdAt: o.date || String(o.createdAt || '').slice(0, 10),
+                customerId: o.customerId || customer.id,
+                gallonLabel: o.gallonLabel || customer.gallonLabel || '',
+                status: o.status,
+                paymentStatus: o.paymentStatus,
+                paymentMethod: o.paymentMethod || 'Cash',
+                paymentReference: o.reference || '',
+                ownership: o.ownership || 'own',
+                arrangement: o.arrangement || 'refill',
+                deliveryFee: o.deliveryFee || 0,
+                totalAmount: o.amount,
+                service: o.service === 'Collect & Return (Same Bottles)' ? 'pickup-return' : o.service === 'Drop-off for Later Pickup' ? 'dropoff-pickup' : 'delivery',
+                items: o.items || []
+              }))
+          : [];
+        setOrders((prev) => {
+          const updated = prev.map((o) => {
+            const match = mapById.get(o.id);
+            if (!match) return o;
+            return {
+              ...o,
+              status: match.status || o.status,
+              paymentStatus: match.paymentStatus || o.paymentStatus,
+              paymentReference: match.reference || o.paymentReference || ''
+            };
+          });
+          const seenIds = new Set(updated.map((o) => o.id));
+          const merged = [...matchingFromServer.filter((o) => !seenIds.has(o.id)), ...updated];
+          return merged;
+        });
+      } catch {
+        // Ignore offline errors
+      }
     };
-    setOrders(current=>[order,...current]);goOrders();
+    syncStatuses();
+    window.addEventListener('focus', syncStatuses);
+    window.addEventListener('storage', syncStatuses);
+    return () => {
+      window.removeEventListener('focus', syncStatuses);
+      window.removeEventListener('storage', syncStatuses);
+    };
+  }, [customer]);
+
+  const scrollTop = () => window.scrollTo(0, 0);
+
+  const onOnboard = (next) => {
+    setCustomer(next);
+    setShowAuthGate(false);
+    setDraft(makeDraft(next));
+    setPage('home');
+    scrollTop();
   };
-  if(!customer) return <CustomerOnboarding sampleCustomer={sampleData.customers[0]} onComplete={onOnboard}/>;
-  return <div id="home" className="customer-site">
-    <NavBarCustomer page={page} onHome={goHome} onOrder={()=>startOrder()} onOrders={goOrders}/>
-    <main className="customer-main container-fluid px-3 px-md-4">
-      {page==='home' && <>
-        <section className="hero-banner" aria-labelledby="hero-title">
-          <div className="hero-content"><p className="hero-eyebrow">FRESH • CLEAN • RELIABLE</p><h1 id="hero-title">Fresh water, right at your doorstep.</h1>
-          <button className="btn hero-action" type="button" onClick={()=>startOrder()}>Order Now <FiArrowRight/></button></div>
-          <img className="hero-model" src={model} alt="AquaBest ambassador holding bottled water"/>
-        </section>
-        <section className="section-block" id="products" aria-labelledby="offer-title">
-          <h2 id="offer-title" className="section-title">What We Offer</h2>
-          <p className="panel-hint">Choose your water service. Select sizes and quantities in the next step.</p>
-          <div className="row g-3">
-            <div className="col-6"><article className="product-card h-100">
-              <div className="product-illustration offer-illustration"><img className="offer-bottle" src={ownBottle} alt="AquaBest refill my own container service"/></div>
-              <h3>Refill My Container</h3><p>Have your own bottles refilled.</p>
-              <button className="btn add-button" onClick={()=>startOrder('own')} type="button">Order Refill <FiArrowRight/></button>
-            </article></div>
-            <div className="col-6"><article className="product-card h-100">
-              <div className="product-illustration offer-illustration"><img className="offer-bottle" src={buyBottle} alt="AquaBest provided water container service"/></div>
-              <h3>Container + Water</h3><p>Request AquaBest-provided containers.</p>
-              <button className="btn add-button" onClick={()=>startOrder('store')} type="button">Order Container <FiArrowRight/></button>
-            </article></div>
+
+  const handleSignOut = async () => {
+    await signOutCustomer();
+    setCustomer(null);
+    setShowAuthGate(false);
+    setPage('home');
+    scrollTop();
+  };
+
+  const openVerificationGate = () => {
+    setShowAuthGate(true);
+    scrollTop();
+  };
+
+  const goHome = () => { setPage('home'); setNotice(''); scrollTop(); };
+  const goOrders = () => { setPage('orders'); setNotice(''); scrollTop(); };
+
+  const startOrder = (ownership = 'own', quantities) => {
+    const resolvedOwnership = ownership === 'store' ? 'sold' : ownership;
+    const arrangement = resolvedOwnership === 'sold' ? 'purchase' : resolvedOwnership === 'lent' ? 'returnable' : 'refill';
+    const ongoing = orders.filter((o) => !['Completed', 'Cancelled'].includes(o.status));
+    setNotice(ongoing.length ? `You currently have ${ongoing.length} ongoing order(s) in My Orders.` : '');
+    setDraft({
+      ...makeDraft(customer, quantities),
+      ownership: resolvedOwnership,
+      arrangement,
+      service: resolvedOwnership === 'own' ? 'pickup-return' : 'delivery'
+    });
+    setStep(1);
+    setPage('order');
+    scrollTop();
+  };
+
+  const onReorder = (order) => {
+    const quantities = emptyQuantities();
+    for (const item of order.items || []) {
+      if (Object.hasOwn(quantities, item.sizeId)) quantities[item.sizeId] = item.quantity;
+    }
+    startOrder(order.ownership || 'own', quantities);
+  };
+
+  const updateDraft = (partial) => setDraft((current) => ({ ...current, ...partial }));
+  const moveStep = (next) => { setStep(next); scrollTop(); };
+
+  const placeOrder = async () => {
+    if (!canCustomerPlaceOrder(customer)) {
+      setNotice('Verify your email address before placing a delivery order.');
+      openVerificationGate();
+      return;
+    }
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      const arrangement = draft.ownership === 'sold' ? 'purchase' : draft.ownership === 'lent' ? 'returnable' : 'refill';
+      const delivery = isDelivery(draft.service);
+      const deliveryFee = delivery ? Math.max(0, Number(draft.deliveryFee || 0)) : 0;
+      const totalAmount = calculateOrderTotal(draft.quantities, draft.ownership, arrangement, deliveryFee);
+      const itemList = Object.entries(draft.quantities)
+        .filter(([, quantity]) => Number(quantity) > 0)
+        .map(([sizeId, quantity]) => ({ sizeId, quantity: Number(quantity) }));
+
+      const serviceName =
+        draft.service === 'pickup-return'
+          ? 'Collect & Return (Same Bottles)'
+          : draft.service === 'dropoff-pickup'
+            ? 'Drop-off for Later Pickup'
+            : 'Delivery';
+
+      const res = await managementDataAdapter.createOrder({
+        customer: draft.details.name.trim() || customer.fullName,
+        gallonLabel: (draft.details.gallonLabel || customer.gallonLabel || '').trim(),
+        source: 'Online',
+        service: serviceName,
+        ownership: draft.ownership,
+        arrangement,
+        deliveryFee,
+        paymentMethod: draft.paymentMethod || 'Cash',
+        paymentStatus: draft.paymentMethod === 'Cash' ? 'Unpaid' : 'Pending Verification',
+        reference: draft.paymentReference || '',
+        notes: [
+          delivery ? `${draft.details.address}, ${draft.details.barangay}${draft.details.landmark ? ` (${draft.details.landmark})` : ''}` : 'Station Pickup',
+          `${draft.details.date} · ${draft.details.time}`,
+          draft.details.notes
+        ].filter(Boolean).join(' | '),
+        date: new Date().toLocaleDateString('en-CA'),
+        items: itemList
+      });
+
+      const orderId = res?.order?.id || `AB-${String(Date.now()).slice(-6)}`;
+      const order = {
+        id: orderId,
+        createdAt: new Date().toLocaleDateString('en-CA'),
+        customerId: customer?.id,
+        gallonLabel: (draft.details.gallonLabel || customer?.gallonLabel || '').trim(),
+        status: 'Pending Confirmation',
+        paymentStatus: draft.paymentMethod === 'Cash' ? 'Unpaid' : 'Pending Verification',
+        paymentMethod: draft.paymentMethod || 'Cash',
+        paymentReference: draft.paymentReference || '',
+        ownership: draft.ownership,
+        arrangement,
+        deliveryFee,
+        totalAmount,
+        currentStep: 0,
+        service: draft.service,
+        items: itemList
+      };
+      setOrders((current) => [order, ...current]);
+      goOrders();
+    } catch (err) {
+      setNotice(`Could not submit order: ${err?.message || 'Please try again.'}`);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!customer || showAuthGate) {
+    return (
+      <CustomerOnboarding
+        pendingCustomer={customer}
+        initialMode={showAuthGate && customer && !customer.emailVerified ? 'verify' : 'signin'}
+        onComplete={onOnboard}
+      />
+    );
+  }
+
+  const isVerified = canCustomerPlaceOrder(customer);
+
+  return (
+    <div id="home" className="customer-site">
+      <NavBarCustomer
+        customer={customer}
+        page={page}
+        onHome={goHome}
+        onOrder={() => startOrder()}
+        onOrders={goOrders}
+        onVerifyEmail={openVerificationGate}
+        onSignOut={handleSignOut}
+      />
+      <main className="customer-main container-fluid px-3 px-md-4">
+        {!isVerified && (
+          <div className="customer-unverified-banner" role="alert">
+            <FiAlertTriangle aria-hidden="true" />
+            <span>
+              <strong>Email verification pending:</strong> Verify <code>{customer.email}</code> to place water delivery orders.
+            </span>
+            <button type="button" onClick={openVerificationGate}>Verify Now</button>
           </div>
-        </section>
-        <section className="bulk-card" aria-labelledby="bulk-title"><img className="bulk-product-image" src={bottleBundle} alt="AquaBest bulk and custom water bottle services"/><div>
-          <h2 id="bulk-title">Custom & Bulk Orders</h2><p>Offices, events, special sizes, or customer-provided labels.</p><a href="tel:09994544981" className="bulk-link">Call for a quotation <FiArrowRight size={15}/></a>
-        </div></section>
-        <section className="why-section" aria-labelledby="why-title"><h2 id="why-title" className="section-title">Why AquaBest?</h2>
-          <div className="row g-2">{[
-            {label:'Multi-Stage Purification',Icon:FiDroplet},
-            {label:'Regular Water Testing',Icon:FiActivity},
-            {label:'Clean & Sealed Containers',Icon:FiShield}
-          ].map(({label,Icon})=><div className="col-4" key={label}><div className="why-item"><span><Icon size={23}/></span><p>{label}</p></div></div>)}</div>
-          <article className="why-care-card"><div className="why-care-text"><h3>Care in Every Order</h3><p>From preparation to delivery, our team puts care into every water order.</p></div><img src={explainingModel} alt="AquaBest team member assisting a customer"/></article>
-        </section>
-        <section className="tips-section" aria-labelledby="tips-title"><h2 id="tips-title" className="section-title">Water Tips</h2><div className="tips-track" aria-label="Swipe for water tips">
-          {tips.map((tip,index)=><article className="tip-card" key={tip}><span>TIP {String(index+1).padStart(2,'0')}</span><p>{tip}</p></article>)}
-        </div></section>
-      </>}
-      {page==='order' && <>
-        {notice && <div className="order-notice" role="status"><FiMapPin/>{notice}<button type="button" onClick={goOrders}>My Orders</button></div>}
-        {step===1 && <OrderWaterStep1 draft={draft} updateDraft={updateDraft} onNext={()=>moveStep(2)}/>}
-        {step===2 && <OrderDetailsStep2 draft={draft} updateDraft={updateDraft} onBack={()=>moveStep(1)} onNext={()=>moveStep(3)} verifiedPhone={customer.phone}/>}
-        {step===3 && <ReviewOrderStep3 draft={draft} onBack={()=>moveStep(2)} onEditWater={()=>moveStep(1)} onEditDetails={()=>moveStep(2)} onPreview={previewRequest}/>}
-      </>}
-      {page==='orders' && <MyOrders orders={orders} onBack={goHome} onNewOrder={()=>startOrder()} onReorder={onReorder}/>}
-    </main>
-    <div className="sample-disclosure" style={{padding:'12px',textAlign:'center'}}>UI preview: customer profile, OTP and orders are local sample data; no live backend is connected.</div>
-  </div>;
+        )}
+
+        {page === 'home' && (
+          <>
+            <section className="hero-banner" aria-labelledby="hero-title">
+              <div className="hero-content">
+                <p className="hero-eyebrow">MILAN RESIDENZE · FAIRVIEW, QUEZON CITY</p>
+                <h1 id="hero-title">Fresh purified &amp; alkaline water, delivered fast.</h1>
+                <button className="btn hero-action" type="button" onClick={() => startOrder()}>
+                  Order Now <FiArrowRight />
+                </button>
+              </div>
+              <img className="hero-model" src={model} alt="AquaBest ambassador holding bottled water" />
+            </section>
+
+            <section className="section-block" id="products" aria-labelledby="offer-title">
+              <h2 id="offer-title" className="section-title">What We Offer</h2>
+              <p className="panel-hint">Purified 5-Gallon ₱45 · Alkaline 5-Gallon ₱65 · Ayala Commercial ₱45.</p>
+              <div className="row g-3">
+                <div className="col-6">
+                  <article className="product-card h-100">
+                    <div className="product-illustration offer-illustration">
+                      <img className="offer-bottle" src={ownBottle} alt="AquaBest refill my own container service" />
+                    </div>
+                    <h3>Refill My Container</h3>
+                    <p>₱45 Purified · ₱65 Alkaline refill.</p>
+                    <button className="btn add-button" onClick={() => startOrder('own')} type="button">
+                      Order Refill <FiArrowRight />
+                    </button>
+                  </article>
+                </div>
+                <div className="col-6">
+                  <article className="product-card h-100">
+                    <div className="product-illustration offer-illustration">
+                      <img className="offer-bottle" src={buyBottle} alt="AquaBest provided water container service" />
+                    </div>
+                    <h3>New Gallon + Water</h3>
+                    <p>₱180 Purified · ₱200 Alkaline or Lent.</p>
+                    <button className="btn add-button" onClick={() => startOrder('sold')} type="button">
+                      Order Container <FiArrowRight />
+                    </button>
+                  </article>
+                </div>
+              </div>
+            </section>
+
+            <section className="bulk-card" aria-labelledby="bulk-title">
+              <img className="bulk-product-image" src={bottleBundle} alt="AquaBest bulk and Ayala commercial water services" />
+              <div>
+                <h2 id="bulk-title">Ayala Commercial &amp; Dispenser Accounts</h2>
+                <p>Fixed ₱45 commercial 5-gallon refills with lent water dispenser support for offices &amp; clinics.</p>
+                <a href="tel:09994544981" className="bulk-link">Call Milan Residenze Station <FiArrowRight size={15} /></a>
+              </div>
+            </section>
+
+            <section className="why-section" aria-labelledby="why-title">
+              <h2 id="why-title" className="section-title">Why AquaBest?</h2>
+              <div className="row g-2">
+                {[
+                  { label: 'Multi-Stage Purification', Icon: FiDroplet },
+                  { label: 'DOH Regular Testing', Icon: FiActivity },
+                  { label: 'Labeled & Sealed Gallons', Icon: FiShield }
+                ].map(({ label, Icon }) => (
+                  <div className="col-4" key={label}>
+                    <div className="why-item">
+                      <span><Icon size={23} /></span>
+                      <p>{label}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <article className="why-care-card">
+                <div className="why-care-text">
+                  <h3>Care in Every Order</h3>
+                  <p>Tag your unit or gallon label once — we return your exact sanitized containers every delivery.</p>
+                </div>
+                <img src={explainingModel} alt="AquaBest team member assisting a customer" />
+              </article>
+            </section>
+
+            <section className="tips-section" aria-labelledby="tips-title">
+              <h2 id="tips-title" className="section-title">Water Tips</h2>
+              <div className="tips-track" aria-label="Swipe for water tips">
+                {tips.map((tip, index) => (
+                  <article className="tip-card" key={tip}>
+                    <span>TIP {String(index + 1).padStart(2, '0')}</span>
+                    <p>{tip}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          </>
+        )}
+
+        {page === 'order' && (
+          <>
+            {notice && (
+              <div className="order-notice" role="status">
+                <FiMapPin />
+                {notice}
+                <button type="button" onClick={goOrders}>My Orders</button>
+              </div>
+            )}
+            {step === 1 && <OrderWaterStep1 draft={draft} updateDraft={updateDraft} onNext={() => moveStep(2)} />}
+            {step === 2 && (
+              <OrderDetailsStep2
+                draft={draft}
+                updateDraft={updateDraft}
+                onBack={() => moveStep(1)}
+                onNext={() => moveStep(3)}
+                verifiedPhone={customer.phone}
+              />
+            )}
+            {step === 3 && (
+              <ReviewOrderStep3
+                draft={draft}
+                canPlaceOrder={isVerified}
+                submitting={submitting}
+                onVerifyEmail={openVerificationGate}
+                onBack={() => moveStep(2)}
+                onEditWater={() => moveStep(1)}
+                onEditDetails={() => moveStep(2)}
+                onPlaceOrder={placeOrder}
+              />
+            )}
+          </>
+        )}
+
+        {page === 'orders' && <MyOrders orders={orders} onBack={goHome} onNewOrder={() => startOrder()} onReorder={onReorder} />}
+      </main>
+    </div>
+  );
 }

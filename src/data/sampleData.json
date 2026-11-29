@@ -1,83 +1,59 @@
 {
   "meta": {
     "type": "sample_data",
-    "note": "UI fixture only; replace with authenticated Supabase data before production. Never treat a client-side OTP as verification."
+    "note": "AquaBest Milan Residenze (Fairview, QC) customer order fixtures aligned to the 5 realistic Fairview station workflows."
   },
   "customers": [
     {
-      "id": "cust-001",
-      "phone": "09171234567",
-      "fullName": "Juan Dela Cruz",
+      "id": "CUST-DEMO-001",
+      "email": "liza.navarro@aquabest.demo",
+      "phone": "09170001001",
+      "fullName": "Liza Navarro",
+      "gallonLabel": "T9-111",
+      "emailVerified": true,
       "address": {
-        "street": "Blk 12 Lot 5, Sampaguita Street",
+        "street": "Tower 9 Unit 111, Trees Residences",
         "barangay": "Fairview",
         "city": "Quezon City",
-        "landmark": "Near the basketball court"
+        "landmark": "Near Milan Residenze Gate"
       }
     }
   ],
   "orders": [
     {
-      "id": "AB-1028",
-      "customerId": "cust-001",
-      "createdAt": "2026-10-13",
-      "status": "Preparing",
-      "paymentStatus": "Unpaid",
-      "service": "pickup-return",
-      "items": [
-        {
-          "sizeId": "round5",
-          "quantity": 2
-        },
-        {
-          "sizeId": "slim25",
-          "quantity": 1
-        }
-      ],
-      "currentStep": 2
-    },
-    {
-      "id": "AB-1031",
-      "customerId": "cust-001",
-      "createdAt": "2026-10-14",
+      "id": "AB-5001",
+      "customerId": "CUST-DEMO-001",
+      "gallonLabel": "T9-111",
+      "createdAt": "2026-11-29",
       "status": "Pending Confirmation",
-      "paymentStatus": "Unpaid",
+      "paymentStatus": "Pending Verification",
+      "paymentMethod": "GCash",
+      "paymentReference": "GC-2026-99101",
+      "ownership": "own",
+      "arrangement": "refill",
       "service": "delivery",
+      "totalAmount": 130,
       "items": [
-        {
-          "sizeId": "slim5",
-          "quantity": 2
-        }
+        { "sizeId": "alkaline5", "quantity": 2 }
       ],
       "currentStep": 0
     },
     {
-      "id": "AB-0987",
-      "customerId": "cust-001",
-      "createdAt": "2026-10-06",
+      "id": "AB-2984",
+      "customerId": "CUST-DEMO-001",
+      "gallonLabel": "T9-111",
+      "createdAt": "2026-11-21",
       "status": "Completed",
       "paymentStatus": "Paid",
-      "service": "walkin",
-      "items": [
-        {
-          "sizeId": "round5",
-          "quantity": 2
-        }
-      ]
-    },
-    {
-      "id": "AB-0962",
-      "customerId": "cust-001",
-      "createdAt": "2026-09-29",
-      "status": "Completed",
-      "paymentStatus": "Paid",
+      "paymentMethod": "GCash",
+      "ownership": "own",
+      "arrangement": "refill",
       "service": "pickup-return",
+      "totalAmount": 135,
       "items": [
-        {
-          "sizeId": "slim25",
-          "quantity": 3
-        }
-      ]
+        { "sizeId": "purified_round5", "quantity": 3 }
+      ],
+      "currentStep": 4
     }
   ],
   "statusStages": [

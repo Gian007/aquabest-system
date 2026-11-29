@@ -26,10 +26,13 @@ test('custom date range filters orders and excludes cancelled from sales totals'
     todayStr: '2026-11-27'
   });
 
-  assert.equal(data.financials.grossSales, 370);
+  assert.equal(data.financials.grossSales, 515);
   assert.equal(data.financials.totalOrders, 4);
-  assert.equal(data.financials.verifiedCollected, 125);
-  assert.equal(data.financials.outstandingBalance, 245);
+  assert.equal(data.financials.verifiedCollected, 200);
+  assert.equal(data.financials.outstandingBalance, 315);
+  assert.equal(data.financials.completedSales, 65);
+  assert.equal(data.financials.itemCosts, 18);
+  assert.equal(data.financials.netProfit, 47);
 });
 
 test('gallon activity separates completed refills from pending refills and new container sales', () => {
@@ -54,7 +57,7 @@ test('gallon activity separates completed refills from pending refills and new c
   assert.equal(data.gallons.gallonsBorrowed, 2);
   assert.equal(data.gallons.gallonsReturned, 5);
   assert.equal(data.gallons.outstandingBorrowed, null);
-  assert.equal(data.gallons.totalAvailableStock, 124);
+  assert.equal(data.gallons.totalAvailableStock, 172);
 });
 
 test('daily chart does not invent hourly points when timestamps are absent', () => {

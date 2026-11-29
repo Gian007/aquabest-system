@@ -1,16 +1,15 @@
-// Unified data adapter for AquaBest Management System.
+// Unified data adapter for AquaBest Management System (Milan Residenze, Fairview, QC).
 // Supports two explicit execution modes with one shared data interface:
-//   1. 'demo' (default / GitHub Pages): bundles src/data/demo/aquabest-demo-2026.json
-//      with browser-local localStorage persistence and zero backend dependency.
-//   2. 'api' (local development): connects to the existing Express + SQLite temporary backend
-//      through src/services/apiClient.js.
+//   1. 'demo' (default / static / Capacitor offline demo): bundles src/data/demo/aquabest-demo-2026.json
+//      with browser-local localStorage persistence.
+//   2. 'api' (local development): connects to the Express + SQLite backend via src/services/apiClient.js.
 
 import bundledDemoDataset from '../data/demo/aquabest-demo-2026.json' with { type: 'json' };
 import { apiClient } from './apiClient.js';
-import { DEMO_PRICES } from '../data/managerDemo.js';
+import { getCatalogUnitPrice, INITIAL_LENT_ASSETS } from '../data/managerDemo.js';
 
-export const DEMO_WORKSPACE_STORAGE_KEY = 'aquabest-demo-workspace-2026-v1';
-export const DEMO_DATASET_VERSION = bundledDemoDataset.metadata?.version || '2026.11.27-v1';
+export const DEMO_WORKSPACE_STORAGE_KEY = 'aquabest-demo-workspace-2026-v2';
+export const DEMO_DATASET_VERSION = bundledDemoDataset.metadata?.version || '2026.11.29-v2';
 
 export function getDataMode(overrideMode) {
   if (overrideMode === 'api' || overrideMode === 'demo') return overrideMode;
@@ -55,6 +54,7 @@ function buildInitialDemoWorkspace() {
       quantity: item.quantity,
       minimum: item.minimum
     })),
+    lentAssets: data.lent_assets || INITIAL_LENT_ASSETS,
     supplies: data.supplies || [],
     stockLog: data.inventory_movements || [],
     containerMovements: data.container_movements || [],
@@ -89,7 +89,7 @@ export function saveDemoWorkspace(workspace, customStorage) {
   try {
     storage.setItem(DEMO_WORKSPACE_STORAGE_KEY, JSON.stringify(workspace));
   } catch {
-    // Ignore storage quota errors in restricted browsers
+    // Ignore storage quota errors
   }
   return workspace;
 }
@@ -134,18 +134,20 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         };
       }
 
-      // API Mode: connect to existing local Express + SQLite temporary backend
       const health = await apiClient.health();
-      const [ordRes, expRes, invRes, cmovRes, tripsRes] = await Promise.all([
+      const [ordRes, expRes, invRes, cmovRes, tripsRes, assetsRes] = await Promise.all([
         apiClient.getOrders(),
         apiClient.getExpenses(),
         apiClient.getInventory(),
         apiClient.getContainerMovements().catch(() => ({ movements: [] })),
-        apiClient.getTrips().catch(() => ({ trips: [] }))
+        apiClient.getTrips().catch(() => ({ trips: [] })),
+        apiClient.getLentAssets().catch(() => ({ assets: [] }))
       ]);
 
       const stock = Array.isArray(invRes.items)
-        ? invRes.items.map(i => ({ id: i.id, quantity: i.quantity, minimum: i.minimum }))
+        ? invRes.items
+            .filter(i => !['round5', 'slim5', 'slim25'].includes(i.id))
+            .map(i => ({ id: i.id, label: i.name, quantity: i.quantity, minimum: i.minimum }))
         : [];
       const stockLog = Array.isArray(invRes.movements)
         ? invRes.movements.map(m => ({
@@ -165,7 +167,7 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         backendStatus: 'online',
         backendError: '',
         health,
-        metadata: { name: 'AquaBest Temporary Local SQLite Backend', synthetic: true },
+        metadata: { name: 'AquaBest Local SQLite Backend', synthetic: true },
         demoAsOf: health.businessDate || new Date().toISOString().slice(0, 10),
         operationalSettings: bundledDemoDataset.operational_settings,
         employees: bundledDemoDataset.employees,
@@ -173,6 +175,7 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         orders: ordRes.orders || [],
         expenses: expRes.expenses || [],
         stock,
+        lentAssets: Array.isArray(assetsRes.assets) ? assetsRes.assets : INITIAL_LENT_ASSETS,
         stockLog,
         containerMovements: cmovRes.movements || [],
         trips: Array.isArray(tripsRes.trips) && tripsRes.trips.length
@@ -180,12 +183,12 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
               id: t.id,
               orderId: t.stops?.[0]?.order_id || t.id,
               customer: t.stops?.[0]?.customer_name || 'Assigned delivery',
-              address: 'Local SQLite backend trip',
+              address: 'Milan Residenze delivery route',
               items: `${t.stops?.length || 1} stop(s)`,
               status: t.trip_status || 'Out for Delivery',
               paymentStatus: 'Unpaid',
               amount: 0,
-              driver: t.assigned_employee || 'Driver A',
+              driver: t.assigned_employee || 'Staff A',
               expectedBottles: 1,
               bottlesLoaded: 1,
               emptiesCollected: 0,
@@ -204,36 +207,59 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       }
 
       const nowIso = new Date().toISOString();
-      const id = `DEMO-${String(Date.now()).slice(-6)}`;
-      const isPaid = payload.paymentStatus === 'Paid';
-      const status = payload.service === 'Walk-in' ? (isPaid ? 'Completed' : 'Confirmed') : 'Pending Confirmation';
-      const items = (payload.items || []).map(it => ({
-        sizeId: it.sizeId,
-        quantity: Number(it.quantity) || 0,
-        unit_price_cents: (DEMO_PRICES[it.sizeId] || 35) * 100,
-        line_total_cents: (Number(it.quantity) || 0) * (DEMO_PRICES[it.sizeId] || 35) * 100,
-        ownership: payload.ownership || 'own',
-        arrangement: payload.arrangement || 'refill'
-      }));
-      const amount = items.reduce((s, it) => s + Math.round(it.line_total_cents / 100), 0);
+      const id = `AB-${String(Date.now()).slice(-6)}`;
+      const source = payload.source || 'Walk-in';
+      const isWalkIn = source === 'Walk-in';
+      const service = isWalkIn ? 'Walk-in' : (payload.service || 'Delivery');
+      const ownership = payload.ownership || 'own';
+      const isStoreStock = ownership === 'lent' || ownership === 'sold' || ownership === 'store';
+      const arrangement = ownership === 'sold'
+        ? 'purchase'
+        : ownership === 'lent'
+          ? 'returnable'
+          : (payload.arrangement || 'refill');
+
+      // Walk-in completes immediately (paid by default at counter, instant stock deduction & sales update)
+      const status = isWalkIn ? 'Completed' : (payload.status || 'Pending Confirmation');
+      const paymentStatus = isWalkIn ? (payload.paymentStatus || 'Paid') : (payload.paymentStatus || 'Unpaid');
+      const deliveryFee = isWalkIn ? 0 : Math.max(0, Number(payload.deliveryFee || 0) || 0);
+
+      const items = (payload.items || []).map(it => {
+        const unitPrice = getCatalogUnitPrice(it.sizeId, ownership, arrangement);
+        const qty = Number(it.quantity) || 0;
+        return {
+          sizeId: it.sizeId,
+          quantity: qty,
+          unit_price_cents: unitPrice * 100,
+          line_total_cents: qty * unitPrice * 100,
+          ownership,
+          arrangement
+        };
+      });
+      const subtotal = items.reduce((s, it) => s + Math.round(it.line_total_cents / 100), 0);
+      const amount = subtotal + deliveryFee;
+      const businessDate = payload.date || new Date().toLocaleDateString('en-CA');
+
       const record = {
         id,
         orderNumber: id,
         customer: String(payload.customer || '').trim() || 'Walk-in Customer',
-        source: payload.source || 'Walk-in',
-        service: payload.service || 'Walk-in',
+        gallonLabel: String(payload.gallonLabel || payload.gallon_label || '').trim() || (isWalkIn ? 'Walk-in Counter' : ''),
+        source,
+        service,
         status,
-        paymentStatus: payload.paymentStatus || 'Unpaid',
+        paymentStatus,
         paymentMethod: payload.paymentMethod || 'Cash',
         method: payload.paymentMethod || 'Cash',
         reference: payload.reference || '',
         amount,
+        deliveryFee,
         totalCents: amount * 100,
-        ownership: payload.ownership || 'own',
-        arrangement: payload.arrangement || 'refill',
-        assigned: 'Unassigned',
-        date: payload.date || bundledDemoDataset.demo_as_of,
-        business_date: payload.date || bundledDemoDataset.demo_as_of,
+        ownership,
+        arrangement,
+        assigned: payload.assigned || (isWalkIn ? 'Station Counter' : 'Unassigned'),
+        date: businessDate,
+        business_date: businessDate,
         created_at: nowIso,
         createdAt: nowIso,
         updated_at: nowIso,
@@ -247,8 +273,9 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         let nextStock = ws.stock;
         let nextLog = ws.stockLog;
         let nextContainerMov = ws.containerMovements || [];
+        let nextLentAssets = ws.lentAssets || [];
 
-        if (record.ownership === 'store') {
+        if (isStoreStock) {
           nextStock = ws.stock.map(s => {
             const match = items.find(i => i.sizeId === s.id);
             return match ? { ...s, quantity: Math.max(0, s.quantity - match.quantity) } : s;
@@ -258,10 +285,10 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
             productId: it.sizeId,
             type: 'OUT',
             quantity: it.quantity,
-            reason: record.arrangement === 'returnable' ? 'Returnable container issued' : 'New container sold',
+            reason: arrangement === 'returnable' ? 'Store-owned lent container issued' : 'Store-owned new container sold',
             orderId: id,
             automatic: true,
-            date: record.date,
+            date: businessDate,
             time: nowIso
           }));
           const cmovEvents = items.map(it => ({
@@ -270,13 +297,28 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
             order_id: id,
             product_id: it.sizeId,
             quantity: it.quantity,
-            movement_type: record.arrangement === 'returnable' ? 'borrowed' : 'sold',
+            movement_type: arrangement === 'returnable' ? 'borrowed' : 'sold',
             related_movement_id: null,
-            date: record.date,
+            date: businessDate,
             recorded_at: nowIso
           }));
           nextLog = [...movEvents, ...ws.stockLog];
           nextContainerMov = [...cmovEvents, ...nextContainerMov];
+
+          if (arrangement === 'returnable') {
+            const totalLentQty = items.reduce((n, i) => n + i.quantity, 0);
+            nextLentAssets = [{
+              id: `GAL-${String(Date.now()).slice(-5)}`,
+              assetType: 'Store-Owned Gallon',
+              model: '5-Gallon Container (Lent)',
+              customer: record.customer,
+              gallonLabel: record.gallonLabel || record.customer,
+              quantity: totalLentQty,
+              status: 'With Customer',
+              updatedAt: businessDate,
+              notes: `Issued via order ${id}`
+            }, ...nextLentAssets];
+          }
         }
 
         return {
@@ -284,7 +326,8 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
           orders: [record, ...ws.orders],
           stock: nextStock,
           stockLog: nextLog,
-          containerMovements: nextContainerMov
+          containerMovements: nextContainerMov,
+          lentAssets: nextLentAssets
         };
       }, storage);
 
@@ -330,7 +373,7 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         reason,
         orderId: null,
         automatic: false,
-        date: bundledDemoDataset.demo_as_of,
+        date: new Date().toLocaleDateString('en-CA'),
         time: nowIso
       };
 
@@ -343,6 +386,46 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       }), storage);
 
       return { movement, workspace: nextWs };
+    },
+
+    async createLentAsset(payload) {
+      if (activeMode === 'api') {
+        const res = await apiClient.createLentAsset(payload);
+        return { asset: res.asset };
+      }
+      const asset = {
+        id: `${payload.assetType === 'Water Dispenser' ? 'DISP' : 'GAL'}-${String(Date.now()).slice(-5)}`,
+        assetType: payload.assetType || 'Store-Owned Gallon',
+        model: payload.model || '5-Gallon Container',
+        customer: payload.customer,
+        gallonLabel: payload.gallonLabel || '',
+        quantity: Number(payload.quantity) || 1,
+        status: payload.status || 'With Customer',
+        notes: payload.notes || '',
+        updatedAt: new Date().toLocaleDateString('en-CA')
+      };
+      const nextWs = mutateDemoWorkspace(ws => ({
+        ...ws,
+        lentAssets: [asset, ...(ws.lentAssets || [])]
+      }), storage);
+      return { asset, workspace: nextWs };
+    },
+
+    async updateLentAsset(id, patch) {
+      if (activeMode === 'api') {
+        const res = await apiClient.updateLentAsset(id, patch);
+        return { asset: res.asset };
+      }
+      let updated = null;
+      const nextWs = mutateDemoWorkspace(ws => ({
+        ...ws,
+        lentAssets: (ws.lentAssets || []).map(a => {
+          if (a.id !== id) return a;
+          updated = { ...a, ...patch, updatedAt: new Date().toLocaleDateString('en-CA') };
+          return updated;
+        })
+      }), storage);
+      return { asset: updated, workspace: nextWs };
     },
 
     async createExpense(payload) {

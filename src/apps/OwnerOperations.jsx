@@ -40,11 +40,11 @@ export default function OwnerOperations({
  go,
  orders,
  stock,
+ lentAssets=[],
  stockLog=[],
  containerMovements=[],
  trips,
  employees=[],
- availability,
  onMessage,
  onOpenOrder,
  expenses,
@@ -256,22 +256,43 @@ export default function OwnerOperations({
      )}
     </div>
 
-    <div className={`owner-op-result ${opResultSign}`} role="region" aria-label="Recorded Operating Result">
+    <div className={`owner-op-result ${opResultSign}`} role="region" aria-label="Operating Result and Net Profit">
      <div className="owner-op-result-main">
-      <span className="owner-op-result-label">Recorded Operating Result (Demo)</span>
-      <strong>{opResult>0?'+':opResult<0?'-':''}{formatMoney(Math.abs(opResult))}</strong>
+      <span className="owner-op-result-label">Recorded Operating Result</span>
+      <strong className="tnum">{opResult>0?'+':opResult<0?'-':''}{formatMoney(Math.abs(opResult))}</strong>
      </div>
      <div className="owner-op-result-meta">
       <span>Completed Sales ({formatMoney(dashboardData.financials.completedSales)}) − Active Expenses ({formatMoney(dashboardData.financials.recordedExpenses)})</span>
-      <small>Operating indicator only — not an audited net profit calculation.</small>
+      <small>
+       Estimated Net Profit (after {formatMoney(dashboardData.financials.itemCosts || 0)} direct item costs):{' '}
+       <strong className="tnum">
+        {(dashboardData.financials.netProfit || 0) > 0 ? '+' : (dashboardData.financials.netProfit || 0) < 0 ? '-' : ''}
+        {formatMoney(Math.abs(dashboardData.financials.netProfit || 0))}
+       </strong>
+      </small>
      </div>
+    </div>
+
+    <div className="owner-channel-strip" role="region" aria-label="Multi-Channel Payment Totals">
+     {['Cash','GCash','Bank Transfer'].map(channel=>{
+      const ch=dashboardData.financials.paymentBreakdown?.[channel]||{recorded:0,verified:0,count:0};
+      return (
+       <div className="owner-channel-pill" key={channel}>
+        <span>{channel}</span>
+        <strong className="tnum">{formatMoney(ch.verified)}</strong>
+        <small className="tnum">{ch.count} order{ch.count===1?'':'s'} · {formatMoney(ch.recorded)} billed</small>
+       </div>
+      );
+     })}
     </div>
 
     {showSecondaryFinance&&(
      <div className="owner-secondary-finance">
-      <div><span>Active Recorded Expenses (Period)</span><strong>{formatMoney(dashboardData.financials.recordedExpenses)}</strong></div>
-      <div><span>Cash Pending Remittance (Trips)</span><strong>{formatMoney(remittance)}</strong></div>
-      <div><span>All Non-Cancelled Orders (Incl. Open)</span><strong>{formatMoney(dashboardData.financials.grossSales)}</strong></div>
+      <div><span>Active Recorded Expenses (Period)</span><strong className="tnum">{formatMoney(dashboardData.financials.recordedExpenses)}</strong></div>
+      <div><span>Direct Water &amp; Container Costs</span><strong className="tnum">{formatMoney(dashboardData.financials.itemCosts || 0)}</strong></div>
+      <div><span>Cash Pending Remittance (Trips)</span><strong className="tnum">{formatMoney(remittance)}</strong></div>
+      <div><span>Lent Assets With Customers</span><strong className="tnum">{lentAssets.filter(a=>a.status==='With Customer').reduce((n,a)=>n+(Number(a.quantity)||0),0)}</strong></div>
+      <div><span>All Non-Cancelled Orders (Incl. Open)</span><strong className="tnum">{formatMoney(dashboardData.financials.grossSales)}</strong></div>
      </div>
     )}
    </section>
@@ -713,7 +734,7 @@ export default function OwnerOperations({
  </div>}
 
  {page==='reports'&&<SalesReports orders={orders} expenses={expenses} setExpenses={setExpenses} onNotice={record} isOwner/>}
- {page==='employees'&&<EmployeeDirectory initialEmployees={employees} availability={availability} orders={orders} onEvent={record}/>}
+ {page==='employees'&&<EmployeeDirectory initialEmployees={employees} orders={orders} onEvent={record}/>}
  {page==='approvals'&&<>
   <Title eyebrow="Payment review" title="Payment Verification" description="Check submitted GCash/bank references and cash received from drivers."/>
   <div className="mgmt-notice">A reference number alone does not prove payment. Check the actual AquaBest account or physically count cash before acknowledging any transaction.</div>
@@ -763,7 +784,7 @@ export default function OwnerOperations({
  </>}
  {page==='more'&&<>
   <Title eyebrow="Owner access" title="All Modules" description="Operational views and business administration."/>
-  <div className="mgmt-more">{[[FiClipboard,'Operations Queue','queue','Operational task execution'],[FiUsers,'Staff Monitoring','staff','Staff workload and availability'],[FiTruck,'Trips & Pickups','collections','Delivery trips and customer pickups'],[FiPackage,'Products & Services','products','Manage products, prices and stock alerts'],[FiClipboard,'Orders','orders','Order records and status tracking'],[FiTruck,'Delivery','delivery','Dispatch assignments and drop-offs'],[FiPackage,'Inventory','inventory','Bottle stock and movement logs'],[FiCreditCard,'Payments','payments','Collections and unpaid balances'],[FiUsers,'Employees & Access','employees','Accounts and role permissions'],[FiSettings,'Settings','settings','Business rules, prices, and dashboard customization'],[FiShield,'Audit Logs','audit','Administrative activity and audit history'],[FiAlertTriangle,'Verification','approvals','Electronic proofs and cash remittances']].map(([Icon,title,target,desc])=><button key={target} onClick={()=>go(target)}><Icon/><strong>{title}</strong><small>{desc}</small></button>)}</div>{demo}
+  <div className="mgmt-more">{[[FiClipboard,'Operations Queue','queue','Operational task execution'],[FiUsers,'Staff Monitoring','staff','Staff workload and activity'],[FiTruck,'Trips & Pickups','collections','Delivery trips and customer pickups'],[PesoIcon,'Cash Remittance','remittance','Verify COD cash handovers from staff'],[FiPackage,'Products & Services','products','Verified station pricing & catalog'],[FiClipboard,'Orders','orders','Order records and gallon label tracking'],[FiPackage,'Inventory & Lent','inventory','Bottle stock, lent gallons & Ayala dispensers'],[FiCreditCard,'Payments','payments','Cash, GCash & Bank Transfer balances'],[FiUsers,'Employees & Access','employees','Three-role team directory'],[FiSettings,'Settings','settings','Business rules and dashboard customization'],[FiShield,'Audit Logs','audit','Administrative activity history'],[FiAlertTriangle,'Verification','approvals','Electronic proofs and cash checks']].map(([Icon,title,target,desc])=><button type="button" key={target} onClick={()=>go(target)}><Icon/><strong>{title}</strong><small>{desc}</small></button>)}</div>{demo}
  </>}
  </>;
 }

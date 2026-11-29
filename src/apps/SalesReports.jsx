@@ -128,6 +128,8 @@ export default function SalesReports({
     unrecordedStatusExpenses,
     collectionsAfterPaidExpenses,
     recordedOperatingResult,
+    itemCosts,
+    netProfit,
     totalOrders,
     cancelledOrdersCount,
     paidOrdersCount,
@@ -238,8 +240,12 @@ export default function SalesReports({
     dateGenerated: reportData.dateGenerated,
     role: isOwner ? 'Super Admin' : 'Station Manager',
     grossSales,
+    completedSales,
     discounts: null,
     netSales: grossSales,
+    itemCosts,
+    netProfit,
+    recordedOperatingResult,
     verifiedCollected,
     outstandingBalance,
     unknownPaymentBalance,
@@ -414,29 +420,47 @@ export default function SalesReports({
         </div>
       </div>
 
-      {/* 4. Recorded Operating Result (Demo) & Collections Cash-Flow Banner */}
+      {/* 4. Net Profit, Operating Result & Multi-Channel Payment Banner */}
       <div className="sales-margin-banner">
         <div className="sales-margin-left">
           <div className="sales-margin-kicker">
-            <FiTrendingUp /> RECORDED OPERATING RESULT (DEMO)
+            <FiTrendingUp /> NET PROFIT &amp; OPERATING RESULT
           </div>
-          <strong className="sales-margin-amount">
-            {recordedOperatingResult > 0 ? '+' : recordedOperatingResult < 0 ? '-' : ''}{formatMoney(Math.abs(recordedOperatingResult))}
+          <strong className="sales-margin-amount tnum">
+            {netProfit > 0 ? '+' : netProfit < 0 ? '-' : ''}{formatMoney(Math.abs(netProfit))}
           </strong>
         </div>
 
         <div className="sales-margin-center">
-          <span>Completed sales ({formatMoney(completedSales)}) minus active recorded expenses ({formatMoney(recordedExpenses)}).</span>
-          <em>Operating indicator only — not an audited net profit calculation. Collections after paid expenses: {formatMoney(collectionsAfterPaidExpenses)}.</em>
+          <span>
+            Net Profit = Completed Sales ({formatMoney(completedSales)}) − Item Costs ({formatMoney(itemCosts)}) − Active Expenses ({formatMoney(recordedExpenses)}).
+          </span>
+          <em>
+            Recorded Operating Result (Sales − Expenses): {recordedOperatingResult >= 0 ? '+' : '-'}{formatMoney(Math.abs(recordedOperatingResult))} · Collections after paid expenses: {formatMoney(collectionsAfterPaidExpenses)}.
+          </em>
         </div>
 
         <div
-          className={`sales-margin-badge ${recordedOperatingResult > 0 ? 'positive' : recordedOperatingResult < 0 ? 'negative' : 'neutral'
+          className={`sales-margin-badge ${netProfit > 0 ? 'positive' : netProfit < 0 ? 'negative' : 'neutral'
             }`}
         >
           <span className="sales-status-dot" />
-          <span>{recordedOperatingResult > 0 ? 'Positive' : recordedOperatingResult < 0 ? 'Loss Period' : 'Neutral'}</span>
+          <span>{netProfit > 0 ? 'Profitable' : netProfit < 0 ? 'Loss Period' : 'Break-even'}</span>
         </div>
+      </div>
+
+      {/* Multi-Channel Payment Totals Strip */}
+      <div className="owner-channel-strip" role="region" aria-label="Payment Channel Totals">
+        {['Cash', 'GCash', 'Bank Transfer'].map((method) => {
+          const ch = paymentBreakdown[method] || { count: 0, recorded: 0, verified: 0 };
+          return (
+            <div className="owner-channel-pill" key={method}>
+              <span>{method}</span>
+              <strong className="tnum">{formatMoney(ch.verified)}</strong>
+              <small className="tnum">{ch.count} order{ch.count === 1 ? '' : 's'} · {formatMoney(ch.recorded)} recorded</small>
+            </div>
+          );
+        })}
       </div>
 
       {/* 5. Sales Trend Line Chart (Centerpiece — Mobile-First Layout) */}

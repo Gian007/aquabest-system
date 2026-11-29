@@ -2,9 +2,10 @@ import express from 'express';
 import crypto from 'node:crypto';
 
 const VALID_SOURCES = new Set(['Walk-in', 'Online', 'Messenger', 'Phone']);
-const VALID_SERVICES = new Set(['Walk-in', 'Pickup & Delivery', 'Drop-off & Delivery', 'Delivery', 'Collect & Return (Same Bottles)']);
+const VALID_SERVICES = new Set(['Walk-in', 'Delivery', 'Collect & Return (Same Bottles)', 'Drop-off for Later Pickup', 'Pickup & Delivery', 'Drop-off & Delivery', 'Pickup']);
 const VALID_ORDER_STATUSES = new Set(['Pending Confirmation', 'Confirmed', 'Preparing', 'Ready', 'Out for Delivery', 'Delivered', 'Completed', 'Cancelled']);
 const VALID_PAYMENT_STATUSES = new Set(['Paid', 'Unpaid', 'Pending Verification', 'Not Recorded']);
+const VALID_ASSET_STATUSES = new Set(['Available', 'With Customer', 'Returned', 'For Refill', 'Damaged', 'Lost', 'Sold']);
 const VALID_EXPENSE_CATEGORIES = new Set([
   'Fuel',
   'Electricity',
@@ -70,18 +71,24 @@ function mapOrderRow(db, row) {
     SELECT product_id AS sizeId, quantity, unit_price_cents, line_total_cents, ownership, arrangement
     FROM order_items WHERE order_id = ?
   `).all(row.id);
+  const payRow = db.prepare(`
+    SELECT reference FROM payments WHERE order_id = ? AND reference IS NOT NULL AND reference != '' ORDER BY recorded_at DESC LIMIT 1
+  `).get(row.id);
   return {
     id: row.id,
     orderNumber: row.order_number,
     customer: row.customer_name,
     customerId: row.customer_id,
+    gallonLabel: row.gallon_label || '',
     source: row.source,
     service: row.service,
     status: row.status,
     paymentStatus: row.payment_status,
     paymentMethod: row.payment_method || '',
     method: row.payment_method || '',
+    reference: payRow?.reference || '',
     amount: Math.round(row.total_cents / 100),
+    deliveryFee: Math.round((row.delivery_fee_cents || 0) / 100),
     totalCents: row.total_cents,
     subtotalCents: row.subtotal_cents,
     deliveryFeeCents: row.delivery_fee_cents,
@@ -102,6 +109,15 @@ function mapOrderRow(db, row) {
 
 export function createApp(db) {
   const app = express();
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    res.setHeader('Access-Control-Allow-Origin', origin || '*');
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
   app.get('/api/health', (_req, res) => {
@@ -148,18 +164,27 @@ export function createApp(db) {
   app.post('/api/orders', (req, res) => {
     const body = req.body || {};
     const source = String(body.source || '').trim();
-    const service = String(body.service || '').trim();
+    const isWalkIn = source === 'Walk-in';
+    const service = isWalkIn ? 'Walk-in' : String(body.service || 'Delivery').trim();
     const items = Array.isArray(body.items) ? body.items : [];
-    const paymentStatus = String(body.paymentStatus || 'Unpaid').trim();
-    const paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : null;
+    const paymentStatus = String(body.paymentStatus || (isWalkIn ? 'Paid' : 'Unpaid')).trim();
+    const paymentMethod = body.paymentMethod ? String(body.paymentMethod).trim() : (isWalkIn ? 'Cash' : null);
     const customerName = String(body.customer || 'Walk-in Customer').trim();
+    const gallonLabel = String(body.gallonLabel || body.gallon_label || '').trim();
+    const deliveryFee = isWalkIn ? 0 : Math.max(0, Math.round((Number(body.deliveryFee || 0) || 0) * 100));
     const businessDate = DATE_RE.test(String(body.business_date || body.date || ''))
       ? String(body.business_date || body.date)
       : manilaDateToday();
-    const ownership = body.ownership === 'store' ? 'store' : 'own';
-    const arrangement = ownership === 'store'
-      ? (body.arrangement === 'returnable' ? 'returnable' : 'purchase')
-      : 'refill';
+    const rawOwnership = String(body.ownership || 'own').trim().toLowerCase();
+    const ownership = ['own', 'lent', 'sold', 'store'].includes(rawOwnership) ? rawOwnership : 'own';
+    const isStoreStock = ownership === 'lent' || ownership === 'sold' || ownership === 'store';
+    const arrangement = ownership === 'sold'
+      ? 'purchase'
+      : ownership === 'lent'
+        ? 'returnable'
+        : ownership === 'store'
+          ? (body.arrangement === 'returnable' ? 'returnable' : 'purchase')
+          : 'refill';
 
     if (!VALID_SOURCES.has(source)) return res.status(400).json({ error: 'Invalid order source.' });
     if (!VALID_SERVICES.has(service)) return res.status(400).json({ error: 'Invalid fulfillment service.' });
@@ -191,13 +216,14 @@ export function createApp(db) {
             err.statusCode = 400;
             throw err;
           }
-          const lineTotal = prod.price_cents * qty;
+          const unitCents = arrangement === 'purchase' ? (prod.purchase_price_cents || prod.price_cents) : prod.price_cents;
+          const lineTotal = unitCents * qty;
           subtotalCents += lineTotal;
-          return { prod, qty, lineTotal };
+          return { prod, qty, unitCents, lineTotal };
         });
 
-        // Verify and deduct store container stock if ownership === 'store'
-        if (ownership === 'store') {
+        // Verify and deduct store container stock if store-owned (lent or sold)
+        if (isStoreStock) {
           for (const { prod, qty } of resolvedItems) {
             const inv = db.prepare('SELECT available_full_qty FROM inventory_items WHERE product_id = ?').get(prod.id);
             if (!inv || inv.available_full_qty < qty) {
@@ -208,27 +234,29 @@ export function createApp(db) {
           }
         }
 
-        const initialStatus = service === 'Walk-in'
-          ? (paymentStatus === 'Paid' ? 'Completed' : 'Confirmed')
-          : 'Pending Confirmation';
+        // Walk-in completes immediately (never routed to Pickup/Refill Queue)
+        const initialStatus = isWalkIn ? 'Completed' : 'Pending Confirmation';
+        const totalCents = subtotalCents + deliveryFee;
 
         db.prepare(`
           INSERT INTO orders (
-            id, order_number, customer_name, source, service, status, payment_status,
+            id, order_number, customer_name, gallon_label, source, service, status, payment_status,
             payment_method, subtotal_cents, delivery_fee_cents, discount_cents, total_cents,
             notes, assigned_employee, business_date, created_at, updated_at, completed_at, is_demo
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?, ?, ?, ?, ?, ?, 0)
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, 0)
         `).run(
           orderId,
           orderId,
           customerName,
+          gallonLabel || null,
           source,
           service,
           initialStatus,
           paymentStatus,
           paymentMethod,
           subtotalCents,
-          subtotalCents,
+          deliveryFee,
+          totalCents,
           String(body.notes || ''),
           String(body.assigned || 'Unassigned'),
           businessDate,
@@ -250,15 +278,32 @@ export function createApp(db) {
           VALUES (?, ?, ?, ?, ?, ?, ?)
         `);
 
-        for (const { prod, qty, lineTotal } of resolvedItems) {
-          insItem.run(newId('itm'), orderId, prod.id, qty, prod.price_cents, lineTotal, ownership, arrangement);
-          if (ownership === 'store') {
+        for (const { prod, qty, unitCents, lineTotal } of resolvedItems) {
+          insItem.run(newId('itm'), orderId, prod.id, qty, unitCents, lineTotal, ownership, arrangement);
+          if (isStoreStock) {
             db.prepare('UPDATE inventory_items SET available_full_qty = available_full_qty - ?, updated_at = ? WHERE product_id = ?')
               .run(qty, now, prod.id);
-            const reason = arrangement === 'returnable' ? 'Returnable container issued' : 'New container sold';
+            const reason = arrangement === 'returnable' ? 'Store-owned lent container issued' : 'Store-owned new container sold';
             insInvMov.run(newId('mov'), prod.id, qty, reason, orderId, now);
             insContMov.run(newId('cmov'), customerName, orderId, prod.id, qty, arrangement === 'returnable' ? 'borrowed' : 'sold', now);
           }
+        }
+
+        if (body.reference && String(body.reference).trim() && totalCents > 0) {
+          const payStatus = paymentStatus === 'Paid' ? 'paid' : 'pending_verification';
+          db.prepare(`
+            INSERT INTO payments (id, order_id, method, amount_cents, status, reference, recorded_at, verified_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+          `).run(
+            newId('PAY'),
+            orderId,
+            paymentMethod || 'GCash',
+            totalCents,
+            payStatus,
+            String(body.reference).trim(),
+            now,
+            payStatus === 'paid' ? now : null
+          );
         }
 
         const saved = mapOrderRow(db, db.prepare('SELECT * FROM orders WHERE id = ?').get(orderId));
@@ -506,6 +551,60 @@ export function createApp(db) {
       return db.prepare('SELECT * FROM refill_records WHERE id = ?').get(id);
     });
     res.status(201).json({ refill });
+  });
+
+  // ---------------- LENT ASSETS (BOTTLES & AYALA WATER DISPENSERS) ----------------
+  app.get('/api/lent-assets', (_req, res) => {
+    const assets = db.prepare('SELECT * FROM lent_assets ORDER BY updated_at DESC').all();
+    res.json({
+      assets: assets.map(a => ({
+        id: a.id,
+        assetType: a.asset_type,
+        model: a.model,
+        customer: a.customer_name,
+        gallonLabel: a.gallon_label || '',
+        quantity: a.quantity,
+        status: a.status,
+        notes: a.notes || '',
+        updatedAt: a.updated_at
+      }))
+    });
+  });
+
+  app.post('/api/lent-assets', (req, res) => {
+    const { assetType = 'Store-Owned Gallon', model = '5-Gallon Round', customer = '', gallonLabel = '', quantity = 1, status = 'With Customer', notes = '' } = req.body || {};
+    const qty = Number(quantity);
+    if (!['Store-Owned Gallon', 'Water Dispenser'].includes(assetType)) return res.status(400).json({ error: 'Invalid asset type.' });
+    if (!VALID_ASSET_STATUSES.has(status)) return res.status(400).json({ error: 'Invalid asset lifecycle status.' });
+    if (!String(customer).trim() || !Number.isInteger(qty) || qty <= 0) return res.status(400).json({ error: 'Customer and positive integer quantity are required.' });
+    const id = newId(assetType === 'Water Dispenser' ? 'DISP' : 'GAL');
+    const now = new Date().toISOString();
+    db.prepare('INSERT INTO lent_assets (id, asset_type, model, customer_name, gallon_label, quantity, status, notes, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(id, assetType, String(model).trim(), String(customer).trim(), String(gallonLabel || '').trim() || null, qty, status, String(notes || '').trim(), now);
+    res.status(201).json({ asset: { id, assetType, model, customer: String(customer).trim(), gallonLabel, quantity: qty, status, notes, updatedAt: now } });
+  });
+
+  app.patch('/api/lent-assets/:id', (req, res) => {
+    const existing = db.prepare('SELECT * FROM lent_assets WHERE id = ?').get(req.params.id);
+    if (!existing) return res.status(404).json({ error: 'Lent asset not found.' });
+    const nextStatus = req.body?.status ? String(req.body.status) : existing.status;
+    if (!VALID_ASSET_STATUSES.has(nextStatus)) return res.status(400).json({ error: 'Invalid asset lifecycle status.' });
+    const nextNotes = req.body?.notes !== undefined ? String(req.body.notes) : existing.notes;
+    const now = new Date().toISOString();
+    db.prepare('UPDATE lent_assets SET status = ?, notes = ?, updated_at = ? WHERE id = ?').run(nextStatus, nextNotes, now, existing.id);
+    res.json({
+      asset: {
+        id: existing.id,
+        assetType: existing.asset_type,
+        model: existing.model,
+        customer: existing.customer_name,
+        gallonLabel: existing.gallon_label || '',
+        quantity: existing.quantity,
+        status: nextStatus,
+        notes: nextNotes || '',
+        updatedAt: now
+      }
+    });
   });
 
   // ---------------- CONTAINER MOVEMENTS ----------------

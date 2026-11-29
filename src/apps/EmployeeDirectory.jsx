@@ -1,5 +1,5 @@
-import {useState} from 'react';
-import {FiUserPlus,FiUser,FiClock,FiCheckCircle,FiActivity,FiBriefcase,FiEdit2} from 'react-icons/fi';
+import { useState } from 'react';
+import { FiUserPlus, FiUser, FiCheckCircle, FiActivity, FiBriefcase, FiEdit2 } from 'react-icons/fi';
 const defaultTeam=[
  {id:'emp-owner',name:'Super Admin',fullName:'Elena Morales',role:'Super Admin',contact:'+63 917-000-0101 (Demo)',active:true,pos:true},
  {id:'emp-manager',name:'Manager',fullName:'Marco Villanueva',role:'Manager',contact:'+63 917-000-0102 (Demo)',active:true,pos:true},
@@ -39,11 +39,10 @@ export default function EmployeeDirectory({initialEmployees,orders,onEvent}){
    <div className="mgmt-section-title"><h2>{picked.fullName?`${picked.fullName} (${picked.name})`:picked.name}</h2><span className={'owner-state '+(picked.active?'active':'')}>{picked.active?'Active':'Inactive'}</span></div>
    <p className="mgmt-sub">{picked.role} · {picked.contact||'No contact information entered'}</p>
    <div className="mgmt-stats"><div className="mgmt-stat"><div className="mgmt-stat-top"><span>Assigned Orders</span><FiBriefcase/></div><strong>{assigned.length}</strong></div><div className="mgmt-stat"><div className="mgmt-stat-top"><span>Finished / Ready</span><FiCheckCircle/></div><strong>{finished}</strong></div></div>
-   <div className="mgmt-section-title"><h2><FiClock/> Attendance & Hours</h2></div><p className="mgmt-sub">No verified attendance records yet. Days present, absences, total working hours, and shifts will appear once Time In / Time Out is connected. Online status is not attendance.</p>
-   <div className="mgmt-section-title"><h2><FiActivity/> Task Performance</h2></div><p className="mgmt-sub">{assigned.length} sample assigned order(s); {finished} ready/completed. Refill and delivery productivity will be measured by actual task records, not login status.</p>
+   <div className="mgmt-section-title"><h2><FiActivity/> Operational Workload</h2></div><p className="mgmt-sub">{assigned.length} assigned order(s); {finished} ready or completed across station refills and deliveries.</p>
    <div className="owner-actions"><button className="mgmt-btn secondary" onClick={()=>update(picked.id,'active',!picked.active)}>{picked.active?'Deactivate Account':'Reactivate Account'}</button><button className="mgmt-btn secondary" onClick={()=>setAdvanced(!advanced)}>{advanced?'Hide':'Edit'} Role & Permissions</button></div>
    {advanced&&<div className="mgmt-formgrid" style={{marginTop:12}}><div className="mgmt-field"><label>Role</label><select value={picked.role} onChange={e=>update(picked.id,'role',e.target.value)}><option>Super Admin</option><option>Manager</option><option>Staff / Operations</option></select></div><div className="mgmt-field"><label>POS Access</label><select value={picked.pos?'yes':'no'} onChange={e=>update(picked.id,'pos',e.target.value==='yes')}><option value="no">No</option><option value="yes">Yes</option></select></div></div>}
-   <p className="mgmt-demo">All employee accounts, role edits and performance values are synthetic demonstration data; not real authorization or attendance.</p>
+   <p className="mgmt-demo">Three-role station roster (Super Admin, Manager, Staff / Operations). Role updates apply locally in demo mode.</p>
   </div>}
  </>;
 }

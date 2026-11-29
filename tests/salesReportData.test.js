@@ -12,13 +12,15 @@ test('October 31 demo totals match the four recorded orders', () => {
     anchorDate: '2026-10-31'
   });
 
-  assert.equal(report.grossSales, 370);
-  assert.equal(report.verifiedCollected, 125);
-  assert.equal(report.outstandingBalance, 245);
+  assert.equal(report.grossSales, 515);
+  assert.equal(report.verifiedCollected, 200);
+  assert.equal(report.outstandingBalance, 315);
   assert.equal(report.totalOrders, 4);
   assert.equal(report.paidOrdersCount, 2);
   assert.equal(report.unpaidOrdersCount, 2);
   assert.equal(report.unknownPaymentOrdersCount, 0);
+  assert.equal(report.itemCosts, 18);
+  assert.equal(report.netProfit, 47);
 });
 
 test('cancelled orders stay in the register but do not affect financial totals', () => {
@@ -73,7 +75,7 @@ test('legacy active expenses count without assuming they are paid', () => {
   assert.equal(report.paidExpenses, 20);
   assert.equal(report.unpaidExpenses, 30);
   assert.equal(report.unrecordedStatusExpenses, 40);
-  assert.equal(report.collectionsAfterPaidExpenses, 105);
+  assert.equal(report.collectionsAfterPaidExpenses, 180);
   assert.equal(report.expensesList.length, 4);
   assert.equal(report.expensesList.find(expense => expense.id === 'E3').active, true);
 });
@@ -170,7 +172,7 @@ test('expense date filtering excludes expenses outside the selected period', () 
   assert.equal(report.expensesList.length, 1);
 });
 
-test('source and service breakdowns keep Pickup & Delivery distinct from Delivery and Walk-in', () => {
+test('source and service breakdowns separate Delivery and Walk-in accurately with verified pricing', () => {
   const report = buildSalesReportData({
     orders: INITIAL_ORDERS,
     period: 'Daily',
@@ -178,30 +180,34 @@ test('source and service breakdowns keep Pickup & Delivery distinct from Deliver
   });
 
   const byService = Object.fromEntries(report.serviceBreakdown.map(s => [s.service, s]));
-  assert.equal(byService['Pickup & Delivery'].gross, 70);
-  assert.equal(byService['Pickup & Delivery'].orders, 1);
-  assert.equal(byService['Delivery'].gross, 280);
-  assert.equal(byService['Delivery'].orders, 2);
-  assert.equal(byService['Walk-in'].gross, 20);
+  assert.equal(byService['Delivery'].gross, 450);
+  assert.equal(byService['Delivery'].orders, 3);
+  assert.equal(byService['Walk-in'].gross, 65);
   assert.equal(byService['Walk-in'].orders, 1);
 
   const bySource = Object.fromEntries(report.sourceBreakdown.map(s => [s.source, s]));
-  assert.equal(bySource['Online'].total, 70);
-  assert.equal(bySource['Messenger'].total, 175);
-  assert.equal(bySource['Walk-in'].total, 20);
-  assert.equal(bySource['Phone'].total, 105);
+  assert.equal(bySource['Online'].total, 90);
+  assert.equal(bySource['Messenger'].total, 225);
+  assert.equal(bySource['Walk-in'].total, 65);
+  assert.equal(bySource['Phone'].total, 135);
 });
 
-test('orders without paymentMethod are grouped under Not Specified', () => {
+test('orders without paymentMethod are grouped under Not Specified while Cash and GCash split cleanly', () => {
   const report = buildSalesReportData({
-    orders: INITIAL_ORDERS,
+    orders: [
+      ...INITIAL_ORDERS,
+      { id: 'LEGACY-1', date: '2026-10-31', amount: 45, status: 'Completed', paymentStatus: 'Paid' }
+    ],
     period: 'Daily',
     anchorDate: '2026-10-31'
   });
 
-  assert.equal(report.paymentBreakdown['Not Specified'].count, 4);
-  assert.equal(report.paymentBreakdown['Not Specified'].recorded, 370);
-  assert.equal(report.paymentBreakdown['Not Specified'].verified, 125);
-  assert.equal(report.paymentBreakdown['Cash'].count, 0);
-  assert.equal(report.paymentBreakdown['GCash'].count, 0);
+  assert.equal(report.paymentBreakdown['Cash'].count, 2);
+  assert.equal(report.paymentBreakdown['Cash'].recorded, 155);
+  assert.equal(report.paymentBreakdown['Cash'].verified, 65);
+  assert.equal(report.paymentBreakdown['GCash'].count, 2);
+  assert.equal(report.paymentBreakdown['GCash'].recorded, 360);
+  assert.equal(report.paymentBreakdown['GCash'].verified, 135);
+  assert.equal(report.paymentBreakdown['Not Specified'].count, 1);
+  assert.equal(report.paymentBreakdown['Not Specified'].recorded, 45);
 });

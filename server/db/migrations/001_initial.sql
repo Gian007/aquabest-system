@@ -1,5 +1,5 @@
 -- AquaBest Temporary Local SQLite Schema (Migration 001)
--- Local development & backend handoff reference only.
+-- Single-branch Milan Residenze, Fairview, Quezon City station model.
 
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version TEXT PRIMARY KEY,
@@ -9,8 +9,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 CREATE TABLE IF NOT EXISTS customers (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  email TEXT UNIQUE,
+  email_verified INTEGER NOT NULL DEFAULT 0,
   contact_number TEXT,
   address TEXT,
+  gallon_label TEXT,
   is_demo INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -32,6 +35,8 @@ CREATE TABLE IF NOT EXISTS products (
   container_type TEXT NOT NULL,
   size_label TEXT NOT NULL,
   price_cents INTEGER NOT NULL CHECK (price_cents >= 0),
+  purchase_price_cents INTEGER NOT NULL DEFAULT 18000 CHECK (purchase_price_cents >= 0),
+  cost_cents INTEGER NOT NULL DEFAULT 1200 CHECK (cost_cents >= 0),
   active INTEGER NOT NULL DEFAULT 1
 );
 
@@ -40,6 +45,7 @@ CREATE TABLE IF NOT EXISTS orders (
   order_number TEXT NOT NULL UNIQUE,
   customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
   customer_name TEXT NOT NULL,
+  gallon_label TEXT,
   source TEXT NOT NULL,
   service TEXT NOT NULL,
   status TEXT NOT NULL,
@@ -65,7 +71,7 @@ CREATE TABLE IF NOT EXISTS order_items (
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
   line_total_cents INTEGER NOT NULL CHECK (line_total_cents >= 0),
-  ownership TEXT NOT NULL DEFAULT 'own' CHECK (ownership IN ('own', 'store')),
+  ownership TEXT NOT NULL DEFAULT 'own' CHECK (ownership IN ('own', 'lent', 'sold', 'store')),
   arrangement TEXT NOT NULL DEFAULT 'refill' CHECK (arrangement IN ('refill', 'purchase', 'returnable'))
 );
 
@@ -112,6 +118,18 @@ CREATE TABLE IF NOT EXISTS inventory_movements (
   order_id TEXT REFERENCES orders(id) ON DELETE SET NULL,
   refill_id TEXT,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS lent_assets (
+  id TEXT PRIMARY KEY,
+  asset_type TEXT NOT NULL CHECK (asset_type IN ('Store-Owned Gallon', 'Water Dispenser')),
+  model TEXT NOT NULL,
+  customer_name TEXT NOT NULL,
+  gallon_label TEXT,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  status TEXT NOT NULL CHECK (status IN ('Available', 'With Customer', 'Returned', 'For Refill', 'Damaged', 'Lost', 'Sold')),
+  notes TEXT,
+  updated_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS refill_records (
@@ -170,4 +188,5 @@ CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
 CREATE INDEX IF NOT EXISTS idx_payments_order ON payments(order_id);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(business_date);
 CREATE INDEX IF NOT EXISTS idx_container_customer ON container_movements(customer_id, movement_type);
+CREATE INDEX IF NOT EXISTS idx_lent_assets_status ON lent_assets(status);
 CREATE INDEX IF NOT EXISTS idx_audit_entity ON audit_logs(entity_type, entity_id);

@@ -1,6 +1,7 @@
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import 'bootstrap/dist/css/bootstrap.min.css';
+import './index.css';
 import CustomerWeb from './apps/CustomerWeb.jsx';
 import ManagementWeb from './apps/ManagementWeb.jsx';
 import StaffOperations from './apps/StaffOperations.jsx';
@@ -10,20 +11,21 @@ import { getDemoBusinessSession, loginDemoBusiness, logoutDemoBusiness } from '.
 // Business roles share one sign-in. Legacy ?view=role URLs cannot grant a role.
 // This is frontend demonstration only, NOT production authorization.
 const view = new URLSearchParams(window.location.search).get('view');
-const businessViews = ['business', 'login', 'manager', 'staff', 'delivery', 'owner'];
+const businessViews = ['business', 'login', 'manager', 'staff', 'owner'];
+const businessUrl = () => `${window.location.pathname || '/'}?view=business`;
 function App() {
   const [session, setSession] = useState(getDemoBusinessSession);
   const signIn = (username, password) => {
     const next = loginDemoBusiness(username, password);
     if (!next) return false;
     setSession(next);
-    window.history.replaceState({}, '', import.meta.env.BASE_URL + '?view=business');
+    window.history.replaceState({}, '', businessUrl());
     return true;
   };
   const signOut = () => {
     logoutDemoBusiness();
     setSession(null);
-    window.history.replaceState({}, '', import.meta.env.BASE_URL + '?view=business');
+    window.history.replaceState({}, '', businessUrl());
   };
   if (!businessViews.includes(view)) return <CustomerWeb />;
   return session

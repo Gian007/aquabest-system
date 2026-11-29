@@ -120,7 +120,7 @@ export default function BusinessLogin({ onLogin }) {
               )}
             </div>
           </div>
-          <div className="business-auth-bottom">For AquaBest personnel <span aria-hidden="true">·</span> <a href={import.meta.env.BASE_URL}>Customer website</a></div>
+          <div className="business-auth-bottom">For AquaBest personnel <span aria-hidden="true">·</span> <a href="./">Customer website</a></div>
         </main>
       </div>
     </div>

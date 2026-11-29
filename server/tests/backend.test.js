@@ -18,7 +18,7 @@ async function startTestServer(db) {
   });
 }
 
-test('migrations and demo seed are idempotent and preserve historical null created_at', () => {
+test('migrations and demo seed are idempotent and populate 5 realistic AquaBest Fairview orders', () => {
   const db = openDatabase(':memory:');
   const first = runMigrations(db);
   assert.equal(first.length, 1);
@@ -27,9 +27,14 @@ test('migrations and demo seed are idempotent and preserve historical null creat
 
   seedDemoData(db);
   seedDemoData(db);
-  const orders = db.prepare('SELECT * FROM orders').all();
-  assert.equal(orders.length, 4);
-  assert.equal(orders.every(o => o.created_at === null), true);
+  const orders = db.prepare('SELECT * FROM orders ORDER BY id ASC').all();
+  assert.equal(orders.length, 5);
+  assert.deepEqual(orders.map(o => o.id), ['AB-5001', 'AB-5002', 'AB-5003', 'AB-5004', 'AB-5005']);
+  assert.deepEqual(orders.map(o => Math.round(o.total_cents / 100)), [130, 180, 135, 90, 900]);
+  assert.equal(orders[3].status, 'Completed');
+  assert.equal(orders[3].payment_status, 'Paid');
+  assert.equal(orders[4].status, 'Ready');
+  assert.equal(orders[4].payment_status, 'Paid');
   db.close();
 });
 
@@ -46,18 +51,44 @@ test('SQLite persists orders across database close and reopen', async () => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       customer: 'Persist Test',
+      gallonLabel: 'T9-111',
       source: 'Walk-in',
       service: 'Walk-in',
       paymentStatus: 'Paid',
       paymentMethod: 'Cash',
       ownership: 'own',
-      items: [{ sizeId: 'round5', quantity: 2 }]
+      items: [{ sizeId: 'purified_round5', quantity: 2 }]
     })
   });
   assert.equal(createRes.status, 201);
   const created = await createRes.json();
   assert.ok(created.order.created_at);
-  assert.equal(created.order.amount, 70);
+  assert.equal(created.order.amount, 90);
+  assert.equal(created.order.status, 'Completed');
+  assert.equal(created.order.gallonLabel, 'T9-111');
+
+  // Verify lent assets CRUD persists across close/reopen
+  const assetRes = await fetch(`${baseUrl}/api/lent-assets`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      assetType: 'Water Dispenser',
+      model: 'Hot & Cold Floor Dispenser',
+      customer: 'Ayala Fairview — BPI',
+      gallonLabel: 'Ayala — BPI',
+      quantity: 1,
+      status: 'With Customer'
+    })
+  });
+  assert.equal(assetRes.status, 201);
+  const createdAsset = await assetRes.json();
+  const patchAsset = await fetch(`${baseUrl}/api/lent-assets/${createdAsset.asset.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'Returned' })
+  });
+  assert.equal(patchAsset.status, 200);
+  assert.equal((await patchAsset.json()).asset.status, 'Returned');
 
   await new Promise(r => server.close(r));
   db.close();
@@ -93,7 +124,7 @@ test('rejects invalid payloads, prevents duplicates, and handles payments, expen
     const dupRes = await fetch(`${baseUrl}/api/orders`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: 'AB-1042', source: 'Walk-in', service: 'Walk-in', items: [{ sizeId: 'round5', quantity: 1 }] })
+      body: JSON.stringify({ id: 'AB-5001', source: 'Walk-in', service: 'Walk-in', items: [{ sizeId: 'purified_round5', quantity: 1 }] })
     });
     assert.equal(dupRes.status, 409);
 
@@ -101,7 +132,7 @@ test('rejects invalid payloads, prevents duplicates, and handles payments, expen
     const payRes = await fetch(`${baseUrl}/api/payments`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: 'AB-1042', method: 'GCash', amount: 70, reference: 'REF-123' })
+      body: JSON.stringify({ orderId: 'AB-5002', method: 'GCash', amount: 180, reference: 'REF-123' })
     });
     assert.equal(payRes.status, 201);
     const payBody = await payRes.json();
@@ -132,38 +163,46 @@ test('rejects invalid payloads, prevents duplicates, and handles payments, expen
     assert.equal(voidRes.status, 200);
     assert.equal((await voidRes.json()).expense.active, false);
 
-    // Container issue & return calculation
+    // Container issue & return calculation (accounts for seeded 4 borrowed on AB-5002)
     await fetch(`${baseUrl}/api/container-movements`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customerName: 'Maria', productId: 'round5', quantity: 4, movementType: 'borrowed' })
+      body: JSON.stringify({ customerName: 'Maria', productId: 'purified_round5', quantity: 4, movementType: 'borrowed' })
     });
     await fetch(`${baseUrl}/api/container-movements`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ customerName: 'Maria', productId: 'round5', quantity: 1, movementType: 'returned' })
+      body: JSON.stringify({ customerName: 'Maria', productId: 'purified_round5', quantity: 1, movementType: 'returned' })
     });
     const contReport = await (await fetch(`${baseUrl}/api/reports/container-activity`)).json();
-    assert.equal(contReport.issuedOrBorrowed, 4);
+    assert.equal(contReport.issuedOrBorrowed, 8);
     assert.equal(contReport.returned, 1);
-    assert.equal(contReport.outstandingBorrowed, 3);
+    assert.equal(contReport.outstandingBorrowed, 7);
 
     // Refill & inventory movement
     const refRes = await fetch(`${baseUrl}/api/refills`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orderId: 'AB-1041', productId: 'round5', completedQuantity: 5, assignedEmployee: 'Staff A' })
+      body: JSON.stringify({ orderId: 'AB-5002', productId: 'ayala_commercial5', completedQuantity: 4, assignedEmployee: 'Staff A' })
     });
     assert.equal(refRes.status, 201);
 
-    // Safe import skips duplicates
+    // Safe import skips duplicates and preserves historical null created_at
     const impRes = await (await fetch(`${baseUrl}/api/import/demo`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ orders: [{ id: 'AB-1042', date: '2026-10-31', amount: 999 }], expenses: [] })
+      body: JSON.stringify({
+        orders: [
+          { id: 'AB-5001', date: '2026-10-31', amount: 999 },
+          { id: 'AB-HIST-01', date: '2026-10-15', amount: 90 }
+        ],
+        expenses: []
+      })
     })).json();
     assert.equal(impRes.skippedOrders, 1);
-    assert.equal(impRes.importedOrders, 0);
+    assert.equal(impRes.importedOrders, 1);
+    const histOrder = db.prepare('SELECT created_at FROM orders WHERE id = ?').get('AB-HIST-01');
+    assert.equal(histOrder.created_at, null);
   } finally {
     await new Promise(r => server.close(r));
     db.close();
