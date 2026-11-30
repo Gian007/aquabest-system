@@ -1911,7 +1911,8 @@ html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-copy s
 html[data-theme="dark"] .staffapp-quick-pos button small,
 html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-copy small { color: #8b949e !important; }
 html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-image {
-  background: #f0f6fc !important;
+  background: transparent !important;
+  border-color: transparent !important;
   border-radius: 8px;
 }
 html[data-theme="dark"] .staffapp-widget-heading button,
