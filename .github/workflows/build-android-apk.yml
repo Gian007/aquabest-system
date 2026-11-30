@@ -13,18 +13,13 @@ on:
   workflow_dispatch:
     inputs:
       data_mode:
-        description: 'App Data Mode (api = live centralized backend sync, demo = offline standalone)'
+        description: 'App Data Mode (supabase = live Supabase BaaS when env keys exist, demo = offline standalone)'
         required: true
-        default: 'api'
+        default: 'supabase'
         type: choice
         options:
-          - api
+          - supabase
           - demo
-      api_base_url:
-        description: 'Centralized Backend URL when data_mode=api (defaults to repo var AQUABEST_API_URL or live tunnel)'
-        required: false
-        default: ''
-        type: string
 
 jobs:
   build-android-apks:
@@ -52,8 +47,9 @@ jobs:
       - name: Build & compile AquaBest Business APK (Business-only)
         env:
           VITE_APP_TARGET: business
-          VITE_DATA_MODE: ${{ inputs.data_mode || 'api' }}
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AQUABEST_API_URL || 'https://fully-authorities-rug-pos.trycloudflare.com' }}
+          VITE_DATA_MODE: ${{ inputs.data_mode || '' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || '' }}
         run: |
           npm run build
           npx cap sync android
@@ -71,8 +67,9 @@ jobs:
       - name: Build & compile AquaBest Customer APK (Customer-only)
         env:
           VITE_APP_TARGET: customer
-          VITE_DATA_MODE: ${{ inputs.data_mode || 'api' }}
-          VITE_API_BASE_URL: ${{ inputs.api_base_url || vars.AQUABEST_API_URL || 'https://fully-authorities-rug-pos.trycloudflare.com' }}
+          VITE_DATA_MODE: ${{ inputs.data_mode || '' }}
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL || '' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || '' }}
         run: |
           npm run build
           npx cap sync android

@@ -17,7 +17,7 @@ const categories = [
   'Other'
 ];
 const paymentStatuses = ['Paid', 'Unpaid'];
-const paymentMethods = ['Cash', 'GCash', 'Bank Transfer', 'Other'];
+const paymentMethods = ['Cash', 'GCash', 'QR', 'BPI', 'BDO'];
 
 export default function ExpenseReport({ expenses = [], setExpenses, onEvent = () => {}, defaultDate }) {
   const [open, setOpen] = useState(false);

@@ -49,8 +49,11 @@ test('Customer UI order pricing matches verified AquaBest Milan Residenze prices
   assert.equal(getCatalogUnitPrice('purified_round5', 'lent'), 45);
   assert.equal(getCatalogUnitPrice('alkaline5', 'own'), 65);
 
-  // Multi-channel payment methods exposed
+  // Fixed 5-method AquaBest payment system
   assert.match(orderDataSrc, /Cash on Delivery \(COD\)/);
-  assert.match(orderDataSrc, /GCash/);
-  assert.match(orderDataSrc, /Bank Transfer/);
+  assert.match(orderDataSrc, /id:\s*'GCash'/);
+  assert.match(orderDataSrc, /id:\s*'QR'/);
+  assert.match(orderDataSrc, /id:\s*'BPI'/);
+  assert.match(orderDataSrc, /id:\s*'BDO'/);
+  assert.doesNotMatch(orderDataSrc, /Bank Transfer|Credit \/ Debit Card/);
 });

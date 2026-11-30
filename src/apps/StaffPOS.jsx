@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
-import { FiCheckCircle, FiMinus, FiPlus, FiSave } from 'react-icons/fi';
+import { FiCheckCircle, FiCloudOff, FiMinus, FiPlus, FiSave } from 'react-icons/fi';
 import { BOTTLE_OWNERSHIP_CHOICES, bottleOptions, getUnitPrice } from './Component_Customer/orderData.js';
 import { formatMoney } from '../data/managerDemo.js';
-import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
-
-const POS_PAYMENT_CHOICES = [
-  { id: 'Cash', label: 'Cash' },
-  { id: 'GCash', label: 'GCash' },
-  { id: 'Bank Transfer', label: 'Credit / Debit Card' }
-];
+import PaymentMethodSelector from '../components/PaymentMethodSelector.jsx';
+import { isDigitalPaymentMethod } from '../services/paymentConfigService.js';
 
 const Field = ({ label, children }) => (
   <div className="mgmt-field">
@@ -74,16 +69,32 @@ export const initialStaffSale = () => ({
   notes: ''
 });
 
-export default function StaffPOS({ sale, onChange, onSave, onClear, saving = false }) {
+export default function StaffPOS({ sale, onChange, onSave, onClear, saving = false, online = true }) {
   const isWalkIn = sale.source === 'Walk-in';
+  const isDigital = isDigitalPaymentMethod(sale.paymentMethod);
 
   const handleSourceChange = (nextSource) => {
     onChange((prev) => ({
       ...prev,
       source: nextSource,
       service: nextSource === 'Walk-in' ? 'Walk-in' : (prev.service === 'Walk-in' ? 'Delivery' : prev.service),
-      paymentStatus: nextSource === 'Walk-in' ? 'Paid' : 'Unpaid',
+      paymentStatus: isDigitalPaymentMethod(prev.paymentMethod)
+        ? 'Pending Verification'
+        : nextSource === 'Walk-in'
+          ? 'Paid'
+          : 'Unpaid',
       deliveryFee: nextSource === 'Walk-in' ? 0 : prev.deliveryFee
+    }));
+  };
+
+  const handlePaymentMethodChange = (methodLabel) => {
+    const digital = isDigitalPaymentMethod(methodLabel);
+    onChange((prev) => ({
+      ...prev,
+      paymentMethod: methodLabel,
+      // Strict Payment Status Rule: Digital methods NEVER auto-mark Paid
+      paymentStatus: digital ? 'Pending Verification' : (prev.source === 'Walk-in' ? 'Paid' : 'Unpaid'),
+      reference: digital ? prev.reference : ''
     }));
   };
 
@@ -223,38 +234,33 @@ export default function StaffPOS({ sale, onChange, onSave, onClear, saving = fal
 
       <div className="mgmt-card" style={{ marginTop: 12 }}>
         <Section title="3. Payment" />
-        <Field label="Payment Method">
-          <div className="pos-payment-grid" role="radiogroup" aria-label="Payment Method">
-            {POS_PAYMENT_CHOICES.map((opt) => {
-              const active = sale.paymentMethod === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={active}
-                  className={'pos-payment-pill ' + (active ? 'is-selected' : '')}
-                  onClick={() => change('paymentMethod', opt.id)}
-                >
-                  <PaymentMethodIcon method={opt.id} size={22} />
-                  <span>{opt.label}</span>
-                </button>
-              );
-            })}
-          </div>
+        <Field label="Payment Method (5 Fixed AquaBest Methods)">
+          <PaymentMethodSelector
+            value={sale.paymentMethod}
+            mode="pos"
+            amount={total}
+            reference={sale.reference}
+            onReferenceChange={(ref) => change('reference', ref)}
+            onChange={handlePaymentMethodChange}
+            disabled={saving}
+          />
         </Field>
         <div className="mgmt-formgrid" style={{ marginTop: 10 }}>
           <Field label="Payment Status">
-            <select aria-label="Payment Status" value={sale.paymentStatus} onChange={(e) => change('paymentStatus', e.target.value)}>
-              <option value="Paid">Paid</option>
-              <option value="Unpaid">Unpaid</option>
-            </select>
+            {isDigital ? (
+              <input
+                aria-label="Payment Status"
+                value="Pending Verification"
+                readOnly
+                disabled
+              />
+            ) : (
+              <select aria-label="Payment Status" value={sale.paymentStatus} onChange={(e) => change('paymentStatus', e.target.value)}>
+                <option value="Paid">Paid</option>
+                <option value="Unpaid">Unpaid</option>
+              </select>
+            )}
           </Field>
-          {sale.paymentMethod !== 'Cash' && (
-            <Field label={`${formatPaymentMethodLabel(sale.paymentMethod)} Reference (optional)`}>
-              <input placeholder="GCash / Card reference number" value={sale.reference} onChange={(e) => change('reference', e.target.value)} />
-            </Field>
-          )}
           <Field label="Internal Note">
             <input placeholder="Special request or delivery note" value={sale.notes} onChange={(e) => change('notes', e.target.value)} />
           </Field>
@@ -288,8 +294,12 @@ export default function StaffPOS({ sale, onChange, onSave, onClear, saving = fal
 
       <div className="staffapp-pos-actions">
         <button type="button" className="mgmt-btn secondary" onClick={onClear} disabled={saving}>Clear</button>
-        <button type="button" className="staffapp-pos-submit" disabled={!qty || saving} onClick={onSave}>
-          <FiSave aria-hidden="true" /> {saving ? 'Saving…' : isWalkIn ? 'Complete Walk-in Sale' : 'Submit to Queue'}
+        <button type="button" className="staffapp-pos-submit" disabled={!qty || saving || !online} onClick={onSave}>
+          {!online ? (
+            <><FiCloudOff aria-hidden="true" /> Offline (POS Disabled)</>
+          ) : (
+            <><FiSave aria-hidden="true" /> {saving ? 'Saving…' : isWalkIn ? 'Complete Walk-in Sale' : 'Submit to Queue'}</>
+          )}
         </button>
       </div>
     </div>

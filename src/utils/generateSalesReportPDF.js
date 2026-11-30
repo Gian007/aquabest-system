@@ -1,6 +1,7 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import logoUrl from '../assets/AquaBest logo.png';
+import { exportJsPdfDocument } from './mobileFileExport.js';
 
 const PDF_COLORS = {
   navy: [27, 47, 99],
@@ -301,7 +302,7 @@ export async function generateFinancialSummaryPDF(data) {
   const logoBase64 = await getBase64Image(logoUrl);
   const doc = createFinancialSummaryDoc(data, logoBase64);
   const filename = `AquaBest_Financial_Summary_${data.periodFilename}.pdf`;
-  doc.save(filename);
+  await exportJsPdfDocument(doc, filename, `AquaBest Financial Summary (${data.periodLabel})`);
   return filename;
 }
 
@@ -761,6 +762,6 @@ export async function generateCompleteFinancialReportPDF(data) {
   const logoBase64 = await getBase64Image(logoUrl);
   const doc = createCompleteFinancialReportDoc(data, logoBase64);
   const filename = `AquaBest_Complete_Financial_Report_${data.periodFilename}.pdf`;
-  doc.save(filename);
+  await exportJsPdfDocument(doc, filename, `AquaBest Complete Financial Report (${data.periodLabel})`);
   return filename;
 }

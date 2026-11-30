@@ -31,7 +31,11 @@ import ManagerSimplified from './ManagerSimplified.jsx';
 import ManagerDeliveryVerification from './ManagerDeliveryVerification.jsx';
 import BottleIdTracker from './BottleIdTracker.jsx';
 import CustomerDirectory from './CustomerDirectory.jsx';
+import AdminPaymentSettings from './AdminPaymentSettings.jsx';
+import OfflineStatusBanner from '../components/OfflineStatusBanner.jsx';
+import PaymentMethodSelector from '../components/PaymentMethodSelector.jsx';
 import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
+import { isDigitalPaymentMethod } from '../services/paymentConfigService.js';
 import './managementWeb.css';
 
 const managerModules = [
@@ -62,7 +66,8 @@ const ownerModules = [
   ['remittance', 'Cash Remittance', PesoIcon],
   ['inventory', 'Inventory & Bottles', FiPackage],
   ['payments', 'Payments', PesoIcon],
-  ['approvals', 'Verification', FiCreditCard],
+  ['payment-settings', 'Payment Settings', FiCreditCard],
+  ['approvals', 'Verification', FiCheckCircle],
   ['staff', 'Staff Monitoring', FiUsers],
   ['settings', 'Business Settings', FiEdit3],
   ['audit', 'Audit Logs', FiActivity]
@@ -579,7 +584,8 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                     verification: 'Verify delivery outcomes & proofs',
                     remittance: 'Count & verify COD cash handovers',
                     inventory: 'Bottle IDs, stock & Ayala dispensers',
-                    payments: 'Multi-channel collections & balances',
+                    payments: 'Cash, GCash, QR, BPI & BDO balances',
+                    'payment-settings': 'Admin QR codes & station payment accounts',
                     reports: 'Revenue, expenses, net profit & PDF',
                     staff: 'Staff workload & activity',
                     employees: 'Three-role team directory',
@@ -599,9 +605,19 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
         </aside>
 
         <main className="mgmt-main">
+          <OfflineStatusBanner
+            online={backendStatus !== 'offline'}
+            onOnlineChange={(isOnline) => setBackendStatus(isOnline ? (isDemo ? 'demo' : 'online') : 'offline')}
+            onReconnectSync={async () => {
+              const res = await managementDataAdapter.flushOutbox();
+              await syncFromBackend();
+              return res;
+            }}
+            compact
+          />
           {!isDemo && backendStatus === 'offline' && (
             <div className="mgmt-notice" role="status">
-              <span>Reconnecting to AquaBest live server… {backendError ? `(${backendError})` : ''}</span>
+              <span>Reconnecting to AquaBest Supabase BaaS… {backendError ? `(${backendError})` : ''}</span>
               <button type="button" className="mgmt-link" onClick={syncFromBackend}>Retry</button>
             </div>
           )}
@@ -734,42 +750,35 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
 
               <div className="mgmt-card" style={{ marginTop: 12 }}>
                 <Section title="3. Payment" />
-                <Field label="Payment Method">
-                  <div className="pos-payment-grid" role="radiogroup" aria-label="Payment Method">
-                    {[
-                      { id: 'Cash', label: 'Cash' },
-                      { id: 'GCash', label: 'GCash' },
-                      { id: 'Bank Transfer', label: 'Credit / Debit Card' }
-                    ].map((opt) => {
-                      const active = sale.paymentMethod === opt.id;
-                      return (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          className={'pos-payment-pill ' + (active ? 'is-selected' : '')}
-                          onClick={() => setSaleProp('paymentMethod', opt.id)}
-                        >
-                          <PaymentMethodIcon method={opt.id} size={22} />
-                          <span>{opt.label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <Field label="Payment Method (5 Fixed AquaBest Methods)">
+                  <PaymentMethodSelector
+                    value={sale.paymentMethod}
+                    mode="pos"
+                    amount={saleTotal}
+                    reference={sale.reference}
+                    onReferenceChange={(ref) => setSaleProp('reference', ref)}
+                    onChange={(methodLabel) => {
+                      const digital = isDigitalPaymentMethod(methodLabel);
+                      setSale((prev) => ({
+                        ...prev,
+                        paymentMethod: methodLabel,
+                        paymentStatus: digital ? 'Pending Verification' : (prev.source === 'Walk-in' ? 'Paid' : 'Unpaid'),
+                        reference: digital ? prev.reference : ''
+                      }));
+                    }}
+                  />
                 </Field>
                 <div className="mgmt-formgrid" style={{ marginTop: 10 }}>
                   <Field label="Payment Status">
-                    <select value={sale.paymentStatus} onChange={(e) => setSaleProp('paymentStatus', e.target.value)}>
-                      <option value="Paid">Paid</option>
-                      <option value="Unpaid">Unpaid</option>
-                    </select>
+                    {isDigitalPaymentMethod(sale.paymentMethod) ? (
+                      <input value="Pending Verification" readOnly disabled />
+                    ) : (
+                      <select value={sale.paymentStatus} onChange={(e) => setSaleProp('paymentStatus', e.target.value)}>
+                        <option value="Paid">Paid</option>
+                        <option value="Unpaid">Unpaid</option>
+                      </select>
+                    )}
                   </Field>
-                  {sale.paymentMethod !== 'Cash' && (
-                    <Field label={`${formatPaymentMethodLabel(sale.paymentMethod)} Reference (optional)`}>
-                      <input placeholder="Reference / approval number" value={sale.reference} onChange={(e) => setSaleProp('reference', e.target.value)} />
-                    </Field>
-                  )}
                   <Field label="Internal note">
                     <input placeholder="Special request or instructions" value={sale.notes} onChange={(e) => setSaleProp('notes', e.target.value)} />
                   </Field>
@@ -937,9 +946,24 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             </>
           )}
 
+          {page === 'payment-settings' && (
+            <>
+              <Heading
+                kicker="Owner / Super Admin"
+                title="Payment Settings"
+                subtitle="Manage official AquaBest QR images and account details for Cash, GCash, QR, BPI, and BDO."
+              />
+              <AdminPaymentSettings
+                isOwner={isOwner}
+                actorName="Owner / Super Admin"
+                onNotify={setNotification}
+              />
+            </>
+          )}
+
           {page === 'payments' && (
             <>
-              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, and Credit / Debit Card collections separately from fulfillment." />
+              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, QR, BPI, and BDO collections separately from fulfillment." />
               <div className="mgmt-stats">
                 <Stat label="Paid Total" value={formatMoney(revenue)} Icon={PesoIcon} />
                 <Stat label="Outstanding" value={formatMoney(unpaid)} Icon={FiClock} />
@@ -995,7 +1019,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                           collections: 'Trips, stops & collected gallons',
                           remittance: 'Verify COD cash handovers',
                           inventory: 'Unique Bottle IDs, stock & dispensers',
-                          payments: 'Cash, GCash & Bank Transfer balances',
+                          payments: 'Cash, GCash, QR, BPI & BDO balances',
                           reports: 'Sales, expenses, net profit & PDF',
                           staff: 'Personnel workload & history'
                         })[id]}

@@ -27,8 +27,19 @@ import {
   triggerHaptic
 } from '../services/nativeBridge.js';
 import { formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
+import OfflineStatusBanner from '../components/OfflineStatusBanner.jsx';
+import { makeClientEventId } from '../services/offlineOutbox.js';
 import './managementWeb.css';
 import './staffOperations.css';
+
+const blobToDataUrl = (file) =>
+  new Promise((resolve) => {
+    if (!file || typeof FileReader === 'undefined') return resolve('');
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(String(reader.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
 
 const {
   orders: STORE_KEY,
@@ -130,14 +141,8 @@ const activeTypeLabel = (o) =>
 const getOrderQuantity = (o) => (o.items?.length ? o.items.reduce((sum, item) => sum + Number(item.quantity || 0), 0) : Number(o.quantity || 0));
 const badgeText = (o) => {
   const mode = o.service === 'Pickup' || o.service === 'Drop-off for Later Pickup' ? 'Pickup' : o.service === 'Walk-in' ? 'Walk-in' : 'Delivery';
-  const pay =
-    o.paymentStatus === 'Paid'
-      ? 'Paid'
-      : o.paymentMethod === 'GCash'
-        ? 'GCash'
-        : o.paymentMethod === 'Bank Transfer'
-          ? 'Card'
-          : 'COD';
+  const methodLabel = formatPaymentMethodLabel(o.paymentMethod || 'Cash');
+  const pay = o.paymentStatus === 'Paid' ? 'Paid' : methodLabel === 'Cash' ? 'COD' : methodLabel;
   return `${pay} · ${mode}`;
 };
 
@@ -469,6 +474,10 @@ export default function StaffOperations({ onLogout, staffSession }) {
   // - Walk-in completes IMMEDIATELY via managementDataAdapter (updates Sales Dashboard + Inventory instantly; NEVER enters Refill/Pickup queue).
   // - Non-Walk-in (Messenger/Phone) creates a real workspace order AND routes to Collection / Refill Queue.
   const saveSale = async () => {
+    if (!online) {
+      setNotice('Offline Mode — Shared queues & new POS orders are disabled until internet reconnects. Complete your claimed My Tasks instead.');
+      return;
+    }
     const entries = Object.entries(sale.quantities).filter(([, q]) => Number(q) > 0);
     if (!entries.length || savingSale) return;
 
@@ -633,6 +642,10 @@ export default function StaffOperations({ onLogout, staffSession }) {
   };
 
   const claimCollections = () => {
+    if (!online) {
+      setNotice('Offline Mode — Shared queues are read-only to prevent double-claims. Complete your claimed My Tasks instead.');
+      return;
+    }
     const valid = collection.filter((o) => selectedCollection.includes(o.id)).map((o) => o.id);
     if (!valid.length) return;
     update(valid, { stage: 'collectionClaimed', claimedBy: currentStaffId, collectedBy: currentStaffId, collectionClaimedAt: now() }, `${valid.length} collection task(s) added to My Tasks.`);
@@ -649,7 +662,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
     setCollectionCondition(o.containerCondition || 'Good');
   };
 
-  const confirmCollection = () => {
+  const confirmCollection = async () => {
     const o = orders.find((x) => x.id === collectionForm?.id);
     if (!o) return;
     const qtyVal = Number(collectionQty);
@@ -658,21 +671,38 @@ export default function StaffOperations({ onLogout, staffSession }) {
       return;
     }
     if (collectionForm.mode === 'site') {
-      update([o.id], { stage: 'collectionTransit', collectedQty: qtyVal, containerCondition: collectionCondition, collectedAt: now() }, 'Empty containers collected. Return them to Milan Residenze station.');
+      update([o.id], { stage: 'collectionTransit', collectedQty: qtyVal, containerCondition: collectionCondition, collectedAt: now() }, online ? 'Empty containers collected. Return them to Milan Residenze station.' : 'Empty containers collected offline — queued for auto-sync on reconnect.');
+      await managementDataAdapter.completeMyTaskWithOfflineSupport({
+        client_event_id: makeClientEventId('collect-site', o.id),
+        type: 'collection_site',
+        orderId: o.id,
+        actorName: staffSession?.label || currentStaffId,
+        action: 'collection_site_confirmed',
+        patch: { status: 'Confirmed', actualEmptiesCollected: qtyVal, assigned: currentStaffId }
+      }).catch(() => {});
     } else if (qtyVal !== Number(o.collectedQty)) {
       setCollectionError('Station received quantity must match the collected quantity.');
       return;
     } else {
-      update([o.id], { stage: 'pending', claimedBy: null, receivedAtStation: now(), stationReceivedQty: qtyVal, containerCondition: collectionCondition }, 'Customer-owned containers received at station. Moved to Refill Queue.');
-      if (isApiMode) {
-        managementDataAdapter.updateOrder(o.id, { status: 'Preparing', assigned: 'Unassigned' }).catch(() => {});
-      }
+      update([o.id], { stage: 'pending', claimedBy: null, receivedAtStation: now(), stationReceivedQty: qtyVal, containerCondition: collectionCondition }, online ? 'Customer-owned containers received at station. Moved to Refill Queue.' : 'Station receipt recorded offline — queued for auto-sync on reconnect.');
+      await managementDataAdapter.completeMyTaskWithOfflineSupport({
+        client_event_id: makeClientEventId('collect-station', o.id),
+        type: 'collection_station',
+        orderId: o.id,
+        actorName: staffSession?.label || currentStaffId,
+        action: 'collection_station_received',
+        patch: { status: 'Preparing', actualEmptiesCollected: qtyVal, assigned: 'Unassigned' }
+      }).catch(() => {});
     }
     setCollectionForm(null);
     setCollectionError('');
   };
 
   const claimRefill = (id) => {
+    if (!online) {
+      setNotice('Offline Mode — Shared queues are read-only to prevent double-claims.');
+      return;
+    }
     const targetOrder = orders.find((o) => o.id === id);
     update([id], { stage: 'refilling', claimedBy: currentStaffId, refillClaimedAt: now(), refillClaimedAtMS: Date.now() }, 'Refill task added to My Tasks (15m reminder active).');
     triggerHaptic('medium');
@@ -687,22 +717,33 @@ export default function StaffOperations({ onLogout, staffSession }) {
       managementDataAdapter.updateOrder(id, { status: 'Preparing', assigned: currentStaffId }).catch(() => {});
     }
   };
-  const completeRefill = (id) => {
+  const completeRefill = async (id) => {
     const o = orders.find((v) => v.id === id);
     if (!o) return;
     cancelRefillOverdueWarning(id);
     overdueWarnedRef.current.delete(id);
     triggerHaptic('success');
+    const res = await managementDataAdapter.completeMyTaskWithOfflineSupport({
+      client_event_id: makeClientEventId('refill', id),
+      type: 'refill_complete',
+      orderId: id,
+      actorName: staffSession?.label || currentStaffId,
+      action: 'refill_completed',
+      patch: { status: 'Ready', assigned: currentStaffId }
+    }).catch(() => ({ queued: !online }));
     update(
       [id],
       { stage: o.service === 'Pickup' ? 'pickup' : 'ready', claimedBy: null, refilledBy: currentStaffId, refillCompletedAt: now(), refillCompletedAtISO: new Date().toISOString() },
-      `Refill completed. Order moved to ${o.service === 'Pickup' ? 'Pickup' : 'Delivery'} queue.`
+      res?.queued
+        ? `Refill ${id} completed offline — queued for auto-merge on reconnect.`
+        : `Refill completed. Order moved to ${o.service === 'Pickup' ? 'Pickup' : 'Delivery'} queue.`
     );
-    if (isApiMode) {
-      managementDataAdapter.updateOrder(id, { status: 'Ready', assigned: currentStaffId }).catch(() => {});
-    }
   };
   const claimDelivery = () => {
+    if (!online) {
+      setNotice('Offline Mode — Shared queues are read-only to prevent double-claims.');
+      return;
+    }
     const valid = ready.filter((o) => selected.includes(o.id)).map((o) => o.id);
     if (!valid.length) return;
     update(valid, { stage: 'delivery', claimedBy: currentStaffId, deliveryClaimedAt: now() }, `${valid.length} delivery order(s) added to My Tasks.`);
@@ -712,6 +753,10 @@ export default function StaffOperations({ onLogout, staffSession }) {
     show('tasks');
   };
   const completePickup = (id) => {
+    if (!online) {
+      setNotice('Offline Mode — Shared pickup queue is read-only until internet reconnects.');
+      return;
+    }
     update([id], { stage: 'picked', releasedBy: currentStaffId, releasedAt: now() }, `Drop-off pickup ${id} confirmed.`);
     if (!managementDataAdapter.isDemo) {
       managementDataAdapter.updateOrder(id, { status: 'Completed', assigned: currentStaffId }).catch(() => {});
@@ -725,9 +770,16 @@ export default function StaffOperations({ onLogout, staffSession }) {
     if (active) setTrips((prev) => prev.map((t) => (t.id === tripId ? { ...t, orderIds: [...new Set([...t.orderIds, ...valid])] } : t)));
     else setTrips((prev) => [...prev, { id: tripId, orderIds: valid, startedAt: new Date().toISOString(), status: 'active' }]);
     setOrders((prev) => prev.map((o) => (valid.includes(o.id) ? { ...o, stage: 'out', tripId, dispatchedAt: now(), updatedAt: now() } : o)));
-    if (!managementDataAdapter.isDemo) {
-      valid.forEach((oid) => managementDataAdapter.updateOrder(oid, { status: 'Out for Delivery', assigned: currentStaffId }).catch(() => {}));
-    }
+    valid.forEach((oid) => {
+      managementDataAdapter.completeMyTaskWithOfflineSupport({
+        client_event_id: makeClientEventId('dispatch', oid),
+        type: 'delivery_dispatch',
+        orderId: oid,
+        actorName: staffSession?.label || currentStaffId,
+        action: 'out_for_delivery',
+        patch: { status: 'Out for Delivery', assigned: currentStaffId }
+      }).catch(() => {});
+    });
     notify(`Delivery trip started: ${valid.length} order(s) Out for Delivery.`);
     setNotice(`${valid.length} delivery order(s) dispatched. Confirm each handover separately.`);
   };
@@ -770,13 +822,25 @@ export default function StaffOperations({ onLogout, staffSession }) {
     setProofError('');
     try {
       await saveLocalProof(cameraOrder, photo);
-      if (!managementDataAdapter.isDemo) {
-        await managementDataAdapter.updateOrder(cameraOrder, {
+      const targetOrd = orders.find((o) => o.id === cameraOrder);
+      const deliveredQty = getOrderQuantity(targetOrd);
+      const proofDataUrl = await blobToDataUrl(photo);
+      const syncResult = await managementDataAdapter.completeMyTaskWithOfflineSupport({
+        client_event_id: makeClientEventId('delivery', cameraOrder),
+        type: 'delivery_complete',
+        orderId: cameraOrder,
+        actorName: staffSession?.label || currentStaffId,
+        action: 'delivery_completed',
+        proofDataUrl,
+        patch: {
           status: 'Delivered',
-          paymentStatus: parsed > 0 ? 'Paid' : undefined,
-          assigned: currentStaffId
-        }).catch(() => {});
-      }
+          paymentStatus: parsed > 0 ? 'Paid' : targetOrd?.paymentStatus,
+          assigned: currentStaffId,
+          actualDeliveredQty: deliveredQty,
+          actualCashCollected: parsed,
+          notes: remarks ? `${targetOrd?.notes ? `${targetOrd.notes} | ` : ''}POD: ${remarks}` : targetOrd?.notes
+        }
+      });
       update(
         [cameraOrder],
         {
@@ -790,7 +854,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
           remarks,
           remittance: parsed > 0 ? 'Awaiting Remittance' : 'Prepaid / No Cash'
         },
-        `Delivery ${cameraOrder} completed with photo proof and ${formatMoney(parsed)} COD recorded.`
+        syncResult?.queued
+          ? `Delivery ${cameraOrder} saved offline with photo proof & ${formatMoney(parsed)} COD — queued for auto-sync on reconnect.`
+          : `Delivery ${cameraOrder} completed with photo proof and ${formatMoney(parsed)} COD recorded.`
       );
       setCameraOrder(null);
       setPhoto(null);
@@ -1015,6 +1081,19 @@ export default function StaffOperations({ onLogout, staffSession }) {
       </header>
 
       <main className="staffapp-main">
+        <OfflineStatusBanner
+          online={online}
+          onOnlineChange={setOnline}
+          onReconnectSync={async () => {
+            const res = await managementDataAdapter.flushOutbox();
+            if (res.syncedCount > 0) {
+              const msg = `Synced ${res.syncedCount} offline My Tasks completion(s) to Supabase.`;
+              setNotice(msg);
+              notify(msg);
+            }
+            return res;
+          }}
+        />
         <div className="staffapp-title">
           <div>
             <h1>{title}</h1>
@@ -1145,16 +1224,21 @@ export default function StaffOperations({ onLogout, staffSession }) {
                             </div>
                             <button
                               type="button"
+                              disabled={!online}
+                              title={!online ? 'Offline Mode: Shared queues are read-only' : undefined}
                               aria-label={`Claim ${o.stage === 'collection' ? 'collection' : o.stage === 'pending' ? 'refill' : 'delivery'} for ${o.id}`}
-                              onClick={() =>
-                                o.stage === 'collection'
-                                  ? update([o.id], { stage: 'collectionClaimed', claimedBy: currentStaffId, collectedBy: currentStaffId, collectionClaimedAt: now() }, 'Collection added to My Tasks.')
-                                  : o.stage === 'pending'
-                                    ? claimRefill(o.id)
-                                    : update([o.id], { stage: 'delivery', claimedBy: currentStaffId, deliveryClaimedAt: now() }, 'Delivery added to My Tasks.')
-                              }
+                              onClick={() => {
+                                if (!online) return;
+                                if (o.stage === 'collection') {
+                                  update([o.id], { stage: 'collectionClaimed', claimedBy: currentStaffId, collectedBy: currentStaffId, collectionClaimedAt: now() }, 'Collection added to My Tasks.');
+                                } else if (o.stage === 'pending') {
+                                  claimRefill(o.id);
+                                } else {
+                                  update([o.id], { stage: 'delivery', claimedBy: currentStaffId, deliveryClaimedAt: now() }, 'Delivery added to My Tasks.');
+                                }
+                              }}
                             >
-                              {o.stage === 'collection' ? 'Claim Collect' : o.stage === 'pending' ? 'Claim Refill' : 'Claim Delivery'}
+                              {!online ? 'Read-Only (Offline)' : o.stage === 'collection' ? 'Claim Collect' : o.stage === 'pending' ? 'Claim Refill' : 'Claim Delivery'}
                             </button>
                           </div>
                         ))}
@@ -1294,15 +1378,15 @@ export default function StaffOperations({ onLogout, staffSession }) {
                     <div className="staffapp-compact-row staffapp-compact-actions">
                       <button type="button" className="staffapp-secondary" onClick={() => setDetail(o.id)}>Details <FiChevronDown /></button>
                       {page === 'queue' && o.stage === 'collection' && (
-                        <button type="button" className="staffapp-primary" onClick={() => setSelectedCollection((prev) => (prev.includes(o.id) ? prev.filter((id) => id !== o.id) : [...prev, o.id]))}>
-                          {selectedCollection.includes(o.id) ? 'Unselect' : 'Select Collection'}
+                        <button type="button" className="staffapp-primary" disabled={!online} onClick={() => setSelectedCollection((prev) => (prev.includes(o.id) ? prev.filter((id) => id !== o.id) : [...prev, o.id]))}>
+                          {!online ? 'Offline (Read-Only)' : selectedCollection.includes(o.id) ? 'Unselect' : 'Select Collection'}
                         </button>
                       )}
-                      {page === 'queue' && o.stage === 'pending' && <button type="button" className="staffapp-primary" onClick={() => claimRefill(o.id)}>Claim Refill</button>}
-                      {page === 'queue' && o.stage === 'pickup' && <button type="button" className="staffapp-primary" onClick={() => completePickup(o.id)}>Confirm Pickup</button>}
+                      {page === 'queue' && o.stage === 'pending' && <button type="button" className="staffapp-primary" disabled={!online} onClick={() => claimRefill(o.id)}>{!online ? 'Offline (Read-Only)' : 'Claim Refill'}</button>}
+                      {page === 'queue' && o.stage === 'pickup' && <button type="button" className="staffapp-primary" disabled={!online} onClick={() => completePickup(o.id)}>{!online ? 'Offline (Read-Only)' : 'Confirm Pickup'}</button>}
                       {page === 'queue' && o.stage === 'ready' && (
-                        <button type="button" className="staffapp-primary" onClick={() => setSelected((p) => (p.includes(o.id) ? p.filter((id) => id !== o.id) : [...p, o.id]))}>
-                          {selected.includes(o.id) ? 'Unselect' : 'Select Delivery'}
+                        <button type="button" className="staffapp-primary" disabled={!online} onClick={() => setSelected((p) => (p.includes(o.id) ? p.filter((id) => id !== o.id) : [...p, o.id]))}>
+                          {!online ? 'Offline (Read-Only)' : selected.includes(o.id) ? 'Unselect' : 'Select Delivery'}
                         </button>
                       )}
                     </div>
@@ -1325,7 +1409,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
           </>
         )}
 
-        {page === 'pos' && <StaffPOS sale={sale} onChange={setSale} onSave={saveSale} onClear={() => setSale(initialStaffSale())} saving={savingSale} />}
+        {page === 'pos' && <StaffPOS sale={sale} onChange={setSale} onSave={saveSale} onClear={() => setSale(initialStaffSale())} saving={savingSale} online={online} />}
 
         {page === 'customers' && <CustomerDirectory orders={orders} lentAssets={lentAssets} />}
 

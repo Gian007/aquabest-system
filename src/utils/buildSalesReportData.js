@@ -29,10 +29,12 @@ function labelOf(value) {
 
 function classifyPaymentMethod(order) {
   const value = String(order?.paymentMethod || order?.method || '').trim().toLowerCase();
-  if (value === 'cash') return 'Cash';
-  if (value === 'gcash') return 'GCash';
-  if (value.includes('bank') || value.includes('transfer')) return 'Bank Transfer';
-  if (value === 'other') return 'Other';
+  if (!value) return 'Not Specified';
+  if (value === 'cash' || value.includes('cod')) return 'Cash';
+  if (value === 'gcash' || value.includes('gcash')) return 'GCash';
+  if (value === 'qr' || value.includes('qr')) return 'QR';
+  if (value === 'bpi' || value.includes('bpi') || value.includes('bank') || value.includes('transfer')) return 'BPI';
+  if (value === 'bdo' || value.includes('bdo')) return 'BDO';
   return 'Not Specified';
 }
 
@@ -75,8 +77,9 @@ function createPaymentBreakdown(records) {
   const result = {
     Cash: { recorded: 0, verified: 0, count: 0 },
     GCash: { recorded: 0, verified: 0, count: 0 },
-    'Bank Transfer': { recorded: 0, verified: 0, count: 0 },
-    Other: { recorded: 0, verified: 0, count: 0 },
+    QR: { recorded: 0, verified: 0, count: 0 },
+    BPI: { recorded: 0, verified: 0, count: 0 },
+    BDO: { recorded: 0, verified: 0, count: 0 },
     'Not Specified': { recorded: 0, verified: 0, count: 0 }
   };
 

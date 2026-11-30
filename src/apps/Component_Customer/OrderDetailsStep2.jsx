@@ -1,7 +1,7 @@
 import { FiArrowLeft, FiArrowRight, FiCalendar, FiClock, FiCreditCard, FiMapPin, FiPhone, FiTag, FiTruck, FiUser } from 'react-icons/fi';
-import { CUSTOMER_PAYMENT_METHODS, isDelivery } from './orderData.js';
+import { calculateOrderTotal, isDelivery } from './orderData.js';
 import { normalizePhonePH } from '../../services/customerAuth.js';
-import { PaymentMethodIcon, formatPaymentMethodLabel } from '../../components/PaymentMethodIcons.jsx';
+import PaymentMethodSelector from '../../components/PaymentMethodSelector.jsx';
 
 export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, verifiedPhone }) {
   const delivery = isDelivery(draft.service);
@@ -19,7 +19,6 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
     Boolean(paymentMethod) &&
     (!delivery || (details.address.trim() && details.barangay.trim()));
   const change = (key) => (event) => setDetail(key, event.target.value);
-  const activePayment = CUSTOMER_PAYMENT_METHODS.find((m) => m.id === paymentMethod) || CUSTOMER_PAYMENT_METHODS[0];
 
   return (
     <form className="order-screen" onSubmit={(event) => { event.preventDefault(); if (valid) onNext(); }} aria-labelledby="order-details-title">
@@ -95,44 +94,22 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
 
       <div className="order-panel">
         <h2><FiCreditCard /> Payment method</h2>
-        <p className="panel-hint">Cash is collected on handover. GCash and Credit / Debit Card payments are verified by station staff.</p>
-        <div className="payment-choices" role="radiogroup" aria-label="Payment method">
-          {CUSTOMER_PAYMENT_METHODS.map((item) => {
-            const selected = paymentMethod === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                role="radio"
-                aria-checked={selected}
-                className={'service-choice payment-choice ' + (selected ? 'is-selected' : '')}
-                onClick={() => updateDraft({ paymentMethod: item.id, paymentReference: item.requiresReference ? paymentReference : '' })}
-              >
-                <span className="payment-choice-icon" aria-hidden="true">
-                  <PaymentMethodIcon method={item.id} size={24} />
-                </span>
-                <span className="payment-choice-copy">
-                  <strong>{delivery ? item.labelDelivery : item.labelPickup}</strong>
-                  <small>{delivery ? item.detailDelivery : item.detailPickup}</small>
-                </span>
-                <span className="radio-indicator" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-        {activePayment.requiresReference && (
-          <div className="payment-ref-box">
-            <label htmlFor="payment-reference">{formatPaymentMethodLabel(paymentMethod)} reference number (optional)</label>
-            <input
-              id="payment-reference"
-              className="form-control"
-              value={paymentReference}
-              onChange={(e) => updateDraft({ paymentReference: e.target.value })}
-              maxLength={80}
-              placeholder="Enter reference / approval number if already paid"
-            />
-          </div>
-        )}
+        <p className="panel-hint">
+          Select Cash, GCash, QR, BPI, or BDO. Digital payments open the official station QR &amp; account sheet and record as Pending Verification until confirmed by station management.
+        </p>
+        <PaymentMethodSelector
+          value={paymentMethod}
+          mode={delivery ? 'delivery' : 'pickup'}
+          amount={calculateOrderTotal(draft.quantities, draft.ownership, draft.arrangement, draft.deliveryFee)}
+          reference={paymentReference}
+          onReferenceChange={(ref) => updateDraft({ paymentReference: ref })}
+          onChange={(methodLabel) =>
+            updateDraft({
+              paymentMethod: methodLabel,
+              paymentReference: methodLabel === 'Cash' ? '' : paymentReference
+            })
+          }
+        />
       </div>
 
       <div className="order-panel">

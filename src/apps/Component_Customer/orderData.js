@@ -79,25 +79,41 @@ export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
   {
     id: 'Cash',
     labelDelivery: 'Cash on Delivery (COD)',
-    labelPickup: 'Cash upon Pickup',
-    detailDelivery: 'Pay in cash directly to the delivery rider when your order arrives.',
-    detailPickup: 'Pay in cash at the station counter when collecting your containers.',
+    labelPickup: 'Cash at Station',
+    detailDelivery: 'Pay directly in cash to the delivery rider upon handover.',
+    detailPickup: 'Pay directly in cash at the AquaBest counter.',
     requiresReference: false
   },
   {
     id: 'GCash',
-    labelDelivery: 'GCash (Manual Transfer)',
-    labelPickup: 'GCash (Manual Transfer)',
-    detailDelivery: 'Send via GCash to the station number; verified manually by staff.',
-    detailPickup: 'Send via GCash and show your reference at the counter.',
+    labelDelivery: 'GCash',
+    labelPickup: 'GCash',
+    detailDelivery: 'Scan station GCash QR or transfer; verified by station staff.',
+    detailPickup: 'Scan station GCash QR at counter; verified by station staff.',
     requiresReference: true
   },
   {
-    id: 'Bank Transfer',
-    labelDelivery: 'Credit / Debit Card',
-    labelPickup: 'Credit / Debit Card',
-    detailDelivery: 'Pay via Credit or Debit Card; verified by station staff before marking paid.',
-    detailPickup: 'Pay via Credit or Debit Card at the station counter upon pickup.',
+    id: 'QR',
+    labelDelivery: 'QR Payment',
+    labelPickup: 'QR Payment',
+    detailDelivery: 'Scan official AquaBest QR Ph code; verified by station staff.',
+    detailPickup: 'Scan official AquaBest QR Ph code; verified by station staff.',
+    requiresReference: true
+  },
+  {
+    id: 'BPI',
+    labelDelivery: 'BPI',
+    labelPickup: 'BPI',
+    detailDelivery: 'Transfer via BPI QR or account; verified by station staff.',
+    detailPickup: 'Transfer via BPI QR or account; verified by station staff.',
+    requiresReference: true
+  },
+  {
+    id: 'BDO',
+    labelDelivery: 'BDO',
+    labelPickup: 'BDO',
+    detailDelivery: 'Transfer via BDO QR or account; verified by station staff.',
+    detailPickup: 'Transfer via BDO QR or account; verified by station staff.',
     requiresReference: true
   }
 ]);

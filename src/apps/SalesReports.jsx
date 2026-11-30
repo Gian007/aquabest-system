@@ -452,7 +452,7 @@ export default function SalesReports({
 
       {/* Multi-Channel Payment Totals Strip */}
       <div className="owner-channel-strip" role="region" aria-label="Payment Channel Totals">
-        {['Cash', 'GCash', 'Bank Transfer'].map((method) => {
+        {['Cash', 'GCash', 'QR', 'BPI', 'BDO'].map((method) => {
           const ch = paymentBreakdown[method] || { count: 0, recorded: 0, verified: 0 };
           return (
             <div className="owner-channel-pill" key={method}>
@@ -888,7 +888,7 @@ export default function SalesReports({
                 <FiCreditCard />
               </div>
               {Object.entries(paymentBreakdown).map(([method, data]) => {
-                if (data.recorded === 0 && (method === 'Bank Transfer' || method === 'Other')) return null;
+                if (data.recorded === 0 && method === 'Not Specified') return null;
                 const pct = grossSales > 0 ? (data.recorded / grossSales) * 100 : 0;
                 return (
                   <div key={method} style={{ marginBottom: 8 }}>

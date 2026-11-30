@@ -250,14 +250,8 @@ export default function ManagerSimplified({
   };
   const paymentBadge = (o) => {
     const mode = o.service === 'Pickup' || o.service === 'Drop-off for Later Pickup' ? 'Pickup' : 'Delivery';
-    const pay =
-      o.paymentStatus === 'Paid'
-        ? 'Paid'
-        : o.paymentMethod === 'GCash'
-          ? 'GCash'
-          : o.paymentMethod === 'Bank Transfer'
-            ? 'Card'
-            : 'COD';
+    const methodLabel = formatPaymentMethodLabel(o.paymentMethod || 'Cash');
+    const pay = o.paymentStatus === 'Paid' ? 'Paid' : methodLabel === 'Cash' ? 'COD' : methodLabel;
     return `${pay} · ${mode}`;
   };
   const assigned = (o) => o.claimedBy || o.deliveredBy || o.collectedBy || o.refilledBy || o.assigned || 'Not claimed';

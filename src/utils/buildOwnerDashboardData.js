@@ -346,7 +346,13 @@ export function buildOwnerDashboardData({
   let recordedOperatingResult = 0;
   let itemCosts = 0;
   let netProfit = 0;
-  let paymentBreakdown = { Cash: { recorded: 0, verified: 0, count: 0 }, GCash: { recorded: 0, verified: 0, count: 0 }, 'Bank Transfer': { recorded: 0, verified: 0, count: 0 } };
+  let paymentBreakdown = {
+    Cash: { recorded: 0, verified: 0, count: 0 },
+    GCash: { recorded: 0, verified: 0, count: 0 },
+    QR: { recorded: 0, verified: 0, count: 0 },
+    BPI: { recorded: 0, verified: 0, count: 0 },
+    BDO: { recorded: 0, verified: 0, count: 0 }
+  };
 
   const computeCost = list => list.reduce((sum, o) => sum + (Array.isArray(o.items) ? o.items.reduce((s, i) => s + (Number(i.quantity) || 0) * getCatalogUnitCost(i.sizeId, i.ownership || o.ownership || 'own', i.arrangement || o.arrangement || 'refill'), 0) : 0), 0);
 

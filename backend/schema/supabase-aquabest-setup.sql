@@ -1,0 +1,625 @@
+-- ============================================================================
+-- AquaBest Water Refilling Station Management System
+-- Complete Supabase PostgreSQL + Row Level Security (RLS) + Storage Setup
+-- Branch: Milan Residenze, Fairview, Quezon City
+--
+-- HOW TO RUN:
+--   1. Open your Supabase project -> SQL Editor -> New Query.
+--   2. Paste this entire file and click "Run".
+--   3. Safe to re-run (idempotent tables, constraints, policies, and seeds).
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ============================================================================
+-- 1. CORE IDENTITY & DIRECTORY TABLES
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.customers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
+  full_name TEXT NOT NULL,
+  phone TEXT,
+  email TEXT UNIQUE,
+  email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+  gallon_label TEXT DEFAULT '',
+  customer_type TEXT NOT NULL DEFAULT 'residential'
+    CHECK (customer_type IN ('residential', 'commercial', 'walk_in')),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.customer_addresses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  customer_id UUID NOT NULL REFERENCES public.customers(id) ON DELETE CASCADE,
+  label TEXT NOT NULL DEFAULT 'Home',
+  street TEXT NOT NULL,
+  barangay TEXT NOT NULL DEFAULT 'Fairview',
+  city TEXT NOT NULL DEFAULT 'Quezon City',
+  landmark TEXT DEFAULT '',
+  gallon_label TEXT DEFAULT '',
+  is_default BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.employees (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  auth_user_id UUID UNIQUE REFERENCES auth.users(id) ON DELETE SET NULL,
+  employee_code TEXT UNIQUE NOT NULL,
+  full_name TEXT NOT NULL,
+  email TEXT UNIQUE,
+  phone TEXT,
+  role TEXT NOT NULL CHECK (role IN ('staff', 'manager', 'owner')),
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.employee_status_events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  employee_id UUID NOT NULL REFERENCES public.employees(id) ON DELETE CASCADE,
+  previous_status TEXT,
+  new_status TEXT NOT NULL,
+  changed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  reason TEXT DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 2. PRODUCT CATALOG & INVENTORY
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.products (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  container_type TEXT NOT NULL,
+  refill_price_cents INTEGER NOT NULL CHECK (refill_price_cents >= 0),
+  purchase_price_cents INTEGER NOT NULL CHECK (purchase_price_cents >= 0),
+  unit_cost_cents INTEGER NOT NULL DEFAULT 0 CHECK (unit_cost_cents >= 0),
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.inventory (
+  id TEXT PRIMARY KEY REFERENCES public.products(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  opening_quantity INTEGER NOT NULL DEFAULT 0 CHECK (opening_quantity >= 0),
+  quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
+  minimum INTEGER NOT NULL DEFAULT 5 CHECK (minimum >= 0),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.inventory_movements (
+  id TEXT PRIMARY KEY,
+  product_id TEXT NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+  movement_type TEXT NOT NULL CHECK (movement_type IN ('IN', 'OUT', 'ADJUST')),
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  reason TEXT NOT NULL DEFAULT '',
+  order_id TEXT,
+  automatic BOOLEAN NOT NULL DEFAULT FALSE,
+  recorded_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  business_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.lent_assets (
+  id TEXT PRIMARY KEY,
+  asset_type TEXT NOT NULL DEFAULT 'Store-Owned Gallon',
+  model TEXT NOT NULL DEFAULT '5-Gallon Container',
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  gallon_label TEXT DEFAULT '',
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity > 0),
+  status TEXT NOT NULL DEFAULT 'With Customer'
+    CHECK (status IN ('Available', 'With Customer', 'Returned', 'For Refill', 'Damaged', 'Lost', 'Sold')),
+  notes TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 3. ORDERS, ITEMS, REFILL TASKS & DELIVERY TRIPS
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.orders (
+  id TEXT PRIMARY KEY,
+  order_number TEXT UNIQUE NOT NULL,
+  customer_id UUID REFERENCES public.customers(id) ON DELETE SET NULL,
+  customer_name TEXT NOT NULL,
+  gallon_label TEXT DEFAULT '',
+  source TEXT NOT NULL DEFAULT 'Walk-in'
+    CHECK (source IN ('Walk-in', 'Online', 'Messenger', 'Phone')),
+  service TEXT NOT NULL DEFAULT 'Walk-in',
+  ownership TEXT NOT NULL DEFAULT 'own' CHECK (ownership IN ('own', 'lent', 'sold')),
+  arrangement TEXT NOT NULL DEFAULT 'refill' CHECK (arrangement IN ('refill', 'returnable', 'purchase')),
+  status TEXT NOT NULL DEFAULT 'Pending Confirmation'
+    CHECK (status IN (
+      'Pending Confirmation', 'Confirmed', 'Preparing', 'Ready',
+      'Out for Delivery', 'Delivered', 'Picked Up', 'Completed', 'Cancelled'
+    )),
+  payment_method TEXT NOT NULL DEFAULT 'cash'
+    CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  payment_status TEXT NOT NULL DEFAULT 'Unpaid'
+    CHECK (payment_status IN ('Paid', 'Unpaid', 'Pending Verification', 'Refunded')),
+  payment_reference TEXT DEFAULT '',
+  payment_account_snapshot JSONB DEFAULT '{}'::JSONB,
+  subtotal_cents INTEGER NOT NULL DEFAULT 0 CHECK (subtotal_cents >= 0),
+  delivery_fee_cents INTEGER NOT NULL DEFAULT 0 CHECK (delivery_fee_cents >= 0),
+  total_cents INTEGER NOT NULL DEFAULT 0 CHECK (total_cents >= 0),
+  assigned_staff TEXT DEFAULT 'Unassigned',
+  assigned_employee_id UUID REFERENCES public.employees(id) ON DELETE SET NULL,
+  notes TEXT DEFAULT '',
+  proof_photo_path TEXT DEFAULT '',
+  actual_delivered_qty INTEGER,
+  actual_empties_collected INTEGER,
+  actual_cash_collected_cents INTEGER DEFAULT 0,
+  client_event_id TEXT UNIQUE,
+  business_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS public.order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  product_id TEXT NOT NULL REFERENCES public.products(id) ON DELETE RESTRICT,
+  quantity INTEGER NOT NULL CHECK (quantity > 0),
+  unit_price_cents INTEGER NOT NULL CHECK (unit_price_cents >= 0),
+  line_total_cents INTEGER NOT NULL CHECK (line_total_cents >= 0),
+  ownership TEXT NOT NULL DEFAULT 'own',
+  arrangement TEXT NOT NULL DEFAULT 'refill'
+);
+
+CREATE TABLE IF NOT EXISTS public.refill_tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  assigned_employee_id UUID REFERENCES public.employees(id) ON DELETE SET NULL,
+  assigned_staff_name TEXT DEFAULT 'Unassigned',
+  task_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (task_status IN ('pending', 'claimed', 'refilling', 'completed', 'cancelled')),
+  gallon_label TEXT DEFAULT '',
+  claimed_at TIMESTAMPTZ,
+  completed_at TIMESTAMPTZ,
+  client_event_id TEXT UNIQUE,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.delivery_trips (
+  id TEXT PRIMARY KEY,
+  assigned_employee_id UUID REFERENCES public.employees(id) ON DELETE SET NULL,
+  assigned_staff_name TEXT NOT NULL DEFAULT 'Staff A',
+  trip_status TEXT NOT NULL DEFAULT 'Active'
+    CHECK (trip_status IN ('Preparing', 'Active', 'Out for Delivery', 'Completed', 'Cancelled')),
+  expected_bottles INTEGER NOT NULL DEFAULT 0,
+  bottles_loaded INTEGER NOT NULL DEFAULT 0,
+  empties_collected INTEGER NOT NULL DEFAULT 0,
+  collected_cash_cents INTEGER NOT NULL DEFAULT 0,
+  remittance_status TEXT NOT NULL DEFAULT 'Pending'
+    CHECK (remittance_status IN ('Not collected', 'Pending', 'Remitted', 'Verified')),
+  started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  completed_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.trip_stops (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id TEXT NOT NULL REFERENCES public.delivery_trips(id) ON DELETE CASCADE,
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  stop_sequence INTEGER NOT NULL DEFAULT 1,
+  stop_status TEXT NOT NULL DEFAULT 'pending'
+    CHECK (stop_status IN ('pending', 'out_for_delivery', 'delivered', 'failed')),
+  actual_delivered_qty INTEGER,
+  actual_empties_collected INTEGER,
+  actual_cash_collected_cents INTEGER NOT NULL DEFAULT 0,
+  proof_photo_path TEXT DEFAULT '',
+  remarks TEXT DEFAULT '',
+  client_event_id TEXT UNIQUE,
+  completed_at TIMESTAMPTZ,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 4. PAYMENTS, REMITTANCES & EXPENSES (STRICT 5-METHOD CONSTRAINT)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.payments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
+  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  status TEXT NOT NULL DEFAULT 'Pending Verification'
+    CHECK (status IN ('Paid', 'Unpaid', 'Pending Verification', 'Rejected', 'Refunded')),
+  reference_number TEXT DEFAULT '',
+  account_name_snapshot TEXT DEFAULT '',
+  account_number_snapshot TEXT DEFAULT '',
+  verified_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  client_event_id TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.cash_remittances (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  trip_id TEXT REFERENCES public.delivery_trips(id) ON DELETE SET NULL,
+  employee_id UUID REFERENCES public.employees(id) ON DELETE SET NULL,
+  staff_name TEXT NOT NULL,
+  expected_cash_cents INTEGER NOT NULL DEFAULT 0,
+  remitted_cash_cents INTEGER NOT NULL DEFAULT 0,
+  variance_cents INTEGER GENERATED ALWAYS AS (remitted_cash_cents - expected_cash_cents) STORED,
+  status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Verified', 'Discrepancy')),
+  verified_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  verified_at TIMESTAMPTZ,
+  notes TEXT DEFAULT '',
+  business_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.expenses (
+  id TEXT PRIMARY KEY,
+  category TEXT NOT NULL,
+  description TEXT NOT NULL,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
+  payment_method TEXT NOT NULL DEFAULT 'cash'
+    CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  payment_status TEXT NOT NULL DEFAULT 'Paid' CHECK (payment_status IN ('Paid', 'Unpaid')),
+  vendor TEXT DEFAULT '',
+  receipt_reference TEXT DEFAULT '',
+  active BOOLEAN NOT NULL DEFAULT TRUE,
+  recorded_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  business_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 5. ADMIN PAYMENT SETTINGS & AUDIT TRAIL (5 FIXED METHODS)
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS public.payment_configs (
+  method_id TEXT PRIMARY KEY CHECK (method_id IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  display_name TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT TRUE,
+  account_name TEXT NOT NULL DEFAULT '',
+  account_number TEXT NOT NULL DEFAULT '',
+  instructions TEXT NOT NULL DEFAULT '',
+  qr_image_path TEXT NOT NULL DEFAULT '',
+  qr_image_url TEXT NOT NULL DEFAULT '',
+  updated_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  updated_by_name TEXT NOT NULL DEFAULT 'System',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.payment_config_audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  method_id TEXT NOT NULL REFERENCES public.payment_configs(method_id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  changed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  changed_by_name TEXT NOT NULL DEFAULT 'Owner / Super Admin',
+  previous_values JSONB DEFAULT '{}'::JSONB,
+  new_values JSONB DEFAULT '{}'::JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.audit_logs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_id UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL DEFAULT 'System',
+  actor_role TEXT NOT NULL DEFAULT 'staff',
+  entity_type TEXT NOT NULL,
+  entity_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  details JSONB DEFAULT '{}'::JSONB,
+  client_event_id TEXT UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ============================================================================
+-- 6. INDEXES FOR FAST QUERIES & OFFLINE MERGE
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_orders_business_date ON public.orders(business_date DESC);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON public.orders(status);
+CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON public.orders(customer_id);
+CREATE INDEX IF NOT EXISTS idx_order_items_order_id ON public.order_items(order_id);
+CREATE INDEX IF NOT EXISTS idx_payments_order_id ON public.payments(order_id);
+CREATE INDEX IF NOT EXISTS idx_expenses_business_date ON public.expenses(business_date DESC);
+CREATE INDEX IF NOT EXISTS idx_trip_stops_trip_id ON public.trip_stops(trip_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payment_cfg_audit_created_at ON public.payment_config_audit_logs(created_at DESC);
+
+-- ============================================================================
+-- 7. SEED VERIFIED PRODUCTS, INITIAL INVENTORY & 5 FIXED PAYMENT METHODS
+--    (NO hardcoded real account numbers or QR URLs!)
+-- ============================================================================
+
+INSERT INTO public.products (id, name, container_type, refill_price_cents, purchase_price_cents, unit_cost_cents)
+VALUES
+  ('purified_round5', 'Purified 5 Gal (Round)', 'Round Container', 4500, 18000, 1200),
+  ('purified_slim5', 'Purified 5 Gal (Slim)', 'Slim Container', 4500, 18000, 1200),
+  ('alkaline5', 'Alkaline 5 Gal', 'Slim / Round Container', 6500, 20000, 1800),
+  ('ayala_commercial5', 'Ayala Commercial 5 Gal', 'Commercial Container', 4500, 18000, 1200)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.inventory (id, label, opening_quantity, quantity, minimum)
+VALUES
+  ('purified_round5', 'Purified 5 Gal (Round Container)', 40, 40, 10),
+  ('purified_slim5', 'Purified 5 Gal (Slim Container)', 35, 35, 10),
+  ('alkaline5', 'Alkaline 5 Gal Container', 25, 25, 8),
+  ('ayala_commercial5', 'Ayala Commercial 5 Gal Container', 30, 30, 10)
+ON CONFLICT (id) DO NOTHING;
+
+INSERT INTO public.payment_configs (method_id, display_name, enabled, account_name, account_number, instructions)
+VALUES
+  ('cash', 'Cash', TRUE, '', '', 'Pay directly in cash upon counter checkout or delivery handover.'),
+  ('gcash', 'GCash', TRUE, '', '', 'Scan the official station GCash QR or send to the configured account number, then share your reference number for staff verification.'),
+  ('qr', 'QR', TRUE, '', '', 'Scan the official AquaBest QR Ph payment code and show or submit your reference number for verification.'),
+  ('bpi', 'BPI', TRUE, '', '', 'Transfer via BPI QR or account number and keep your reference number for station verification.'),
+  ('bdo', 'BDO', TRUE, '', '', 'Transfer via BDO QR or account number and keep your reference number for station verification.')
+ON CONFLICT (method_id) DO NOTHING;
+
+-- ============================================================================
+-- 8. ROW LEVEL SECURITY (RLS) ROLE HELPER & POLICIES
+-- ============================================================================
+
+CREATE OR REPLACE FUNCTION public.aquabest_role()
+RETURNS TEXT
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+  SELECT COALESCE(
+    (SELECT e.role FROM public.employees e WHERE e.auth_user_id = auth.uid() AND e.status = 'active' LIMIT 1),
+    NULLIF(auth.jwt() -> 'user_metadata' ->> 'role', ''),
+    'customer'
+  );
+$$;
+
+-- Enable RLS on all application tables
+ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.customer_addresses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.employees ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.employee_status_events ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.products ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inventory ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.inventory_movements ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.lent_assets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.orders ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.order_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.refill_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.delivery_trips ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.trip_stops ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.cash_remittances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_configs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.payment_config_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
+
+-- Products & Payment Configs: readable by authenticated users; owner-only write
+DROP POLICY IF EXISTS products_read_all ON public.products;
+CREATE POLICY products_read_all ON public.products
+  FOR SELECT TO authenticated, anon USING (TRUE);
+
+DROP POLICY IF EXISTS products_owner_write ON public.products;
+CREATE POLICY products_owner_write ON public.products
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('owner', 'manager'))
+  WITH CHECK (public.aquabest_role() IN ('owner', 'manager'));
+
+DROP POLICY IF EXISTS payment_configs_read_all ON public.payment_configs;
+CREATE POLICY payment_configs_read_all ON public.payment_configs
+  FOR SELECT TO authenticated, anon USING (TRUE);
+
+DROP POLICY IF EXISTS payment_configs_owner_write ON public.payment_configs;
+CREATE POLICY payment_configs_owner_write ON public.payment_configs
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() = 'owner')
+  WITH CHECK (public.aquabest_role() = 'owner');
+
+DROP POLICY IF EXISTS payment_config_audit_owner_all ON public.payment_config_audit_logs;
+CREATE POLICY payment_config_audit_owner_all ON public.payment_config_audit_logs
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() = 'owner')
+  WITH CHECK (public.aquabest_role() = 'owner');
+
+-- Customers & Addresses: own profile OR staff/manager/owner
+DROP POLICY IF EXISTS customers_self_or_ops ON public.customers;
+CREATE POLICY customers_self_or_ops ON public.customers
+  FOR ALL TO authenticated
+  USING (auth_user_id = auth.uid() OR public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (auth_user_id = auth.uid() OR public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS customer_addresses_self_or_ops ON public.customer_addresses;
+CREATE POLICY customer_addresses_self_or_ops ON public.customer_addresses
+  FOR ALL TO authenticated
+  USING (
+    EXISTS (SELECT 1 FROM public.customers c WHERE c.id = customer_id AND c.auth_user_id = auth.uid())
+    OR public.aquabest_role() IN ('staff', 'manager', 'owner')
+  )
+  WITH CHECK (
+    EXISTS (SELECT 1 FROM public.customers c WHERE c.id = customer_id AND c.auth_user_id = auth.uid())
+    OR public.aquabest_role() IN ('staff', 'manager', 'owner')
+  );
+
+-- Employees: staff/manager read, owner manage
+DROP POLICY IF EXISTS employees_ops_read ON public.employees;
+CREATE POLICY employees_ops_read ON public.employees
+  FOR SELECT TO authenticated
+  USING (auth_user_id = auth.uid() OR public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS employees_owner_write ON public.employees;
+CREATE POLICY employees_owner_write ON public.employees
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() = 'owner')
+  WITH CHECK (public.aquabest_role() = 'owner');
+
+DROP POLICY IF EXISTS employee_status_owner_all ON public.employee_status_events;
+CREATE POLICY employee_status_owner_all ON public.employee_status_events
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('manager', 'owner'))
+  WITH CHECK (public.aquabest_role() = 'owner');
+
+-- Orders & Order Items: customer sees/creates own; staff/manager/owner full operational access
+DROP POLICY IF EXISTS orders_customer_or_ops ON public.orders;
+CREATE POLICY orders_customer_or_ops ON public.orders
+  FOR SELECT TO authenticated
+  USING (
+    EXISTS (SELECT 1 FROM public.customers c WHERE c.id = customer_id AND c.auth_user_id = auth.uid())
+    OR public.aquabest_role() IN ('staff', 'manager', 'owner')
+  );
+
+DROP POLICY IF EXISTS orders_insert_auth ON public.orders;
+CREATE POLICY orders_insert_auth ON public.orders
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    public.aquabest_role() IN ('staff', 'manager', 'owner')
+    OR EXISTS (SELECT 1 FROM public.customers c WHERE c.id = customer_id AND c.auth_user_id = auth.uid())
+  );
+
+DROP POLICY IF EXISTS orders_update_ops ON public.orders;
+CREATE POLICY orders_update_ops ON public.orders
+  FOR UPDATE TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS order_items_access ON public.order_items;
+CREATE POLICY order_items_access ON public.order_items
+  FOR ALL TO authenticated
+  USING (
+    public.aquabest_role() IN ('staff', 'manager', 'owner')
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      JOIN public.customers c ON c.id = o.customer_id
+      WHERE o.id = order_id AND c.auth_user_id = auth.uid()
+    )
+  )
+  WITH CHECK (
+    public.aquabest_role() IN ('staff', 'manager', 'owner')
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      JOIN public.customers c ON c.id = o.customer_id
+      WHERE o.id = order_id AND c.auth_user_id = auth.uid()
+    )
+  );
+
+-- Operational Tables: staff / manager / owner
+DROP POLICY IF EXISTS refill_tasks_ops ON public.refill_tasks;
+CREATE POLICY refill_tasks_ops ON public.refill_tasks
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS delivery_trips_ops ON public.delivery_trips;
+CREATE POLICY delivery_trips_ops ON public.delivery_trips
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS trip_stops_ops ON public.trip_stops;
+CREATE POLICY trip_stops_ops ON public.trip_stops
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS inventory_ops ON public.inventory;
+CREATE POLICY inventory_ops ON public.inventory
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS inventory_movements_ops ON public.inventory_movements;
+CREATE POLICY inventory_movements_ops ON public.inventory_movements
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS lent_assets_ops ON public.lent_assets;
+CREATE POLICY lent_assets_ops ON public.lent_assets
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+-- Payments & Remittances: customer reads own payments; staff records; manager/owner verifies
+DROP POLICY IF EXISTS payments_access ON public.payments;
+CREATE POLICY payments_access ON public.payments
+  FOR ALL TO authenticated
+  USING (
+    public.aquabest_role() IN ('staff', 'manager', 'owner')
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      JOIN public.customers c ON c.id = o.customer_id
+      WHERE o.id = order_id AND c.auth_user_id = auth.uid()
+    )
+  )
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS cash_remittances_ops ON public.cash_remittances;
+CREATE POLICY cash_remittances_ops ON public.cash_remittances
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+-- Expenses & Audit Logs: manager / owner
+DROP POLICY IF EXISTS expenses_mgmt ON public.expenses;
+CREATE POLICY expenses_mgmt ON public.expenses
+  FOR ALL TO authenticated
+  USING (public.aquabest_role() IN ('manager', 'owner'))
+  WITH CHECK (public.aquabest_role() IN ('manager', 'owner'));
+
+DROP POLICY IF EXISTS audit_logs_read_mgmt ON public.audit_logs;
+CREATE POLICY audit_logs_read_mgmt ON public.audit_logs
+  FOR SELECT TO authenticated
+  USING (public.aquabest_role() IN ('manager', 'owner'));
+
+DROP POLICY IF EXISTS audit_logs_insert_ops ON public.audit_logs;
+CREATE POLICY audit_logs_insert_ops ON public.audit_logs
+  FOR INSERT TO authenticated
+  WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+-- ============================================================================
+-- 9. SUPABASE STORAGE BUCKETS & POLICIES
+--    - delivery-proofs: private, authenticated staff/manager/owner upload & read
+--    - payment-qrs: authenticated read, owner/admin-only write
+-- ============================================================================
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES
+  ('delivery-proofs', 'delivery-proofs', FALSE, 5242880, ARRAY['image/png', 'image/jpeg', 'image/webp']),
+  ('payment-qrs', 'payment-qrs', FALSE, 5242880, ARRAY['image/png', 'image/jpeg', 'image/webp'])
+ON CONFLICT (id) DO UPDATE SET
+  file_size_limit = EXCLUDED.file_size_limit,
+  allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS storage_delivery_proofs_read ON storage.objects;
+CREATE POLICY storage_delivery_proofs_read ON storage.objects
+  FOR SELECT TO authenticated
+  USING (bucket_id = 'delivery-proofs' AND public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS storage_delivery_proofs_write ON storage.objects;
+CREATE POLICY storage_delivery_proofs_write ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'delivery-proofs' AND public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
+DROP POLICY IF EXISTS storage_payment_qrs_read ON storage.objects;
+CREATE POLICY storage_payment_qrs_read ON storage.objects
+  FOR SELECT TO authenticated
+  USING (bucket_id = 'payment-qrs');
+
+DROP POLICY IF EXISTS storage_payment_qrs_owner_insert ON storage.objects;
+CREATE POLICY storage_payment_qrs_owner_insert ON storage.objects
+  FOR INSERT TO authenticated
+  WITH CHECK (bucket_id = 'payment-qrs' AND public.aquabest_role() = 'owner');
+
+DROP POLICY IF EXISTS storage_payment_qrs_owner_update ON storage.objects;
+CREATE POLICY storage_payment_qrs_owner_update ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (bucket_id = 'payment-qrs' AND public.aquabest_role() = 'owner')
+  WITH CHECK (bucket_id = 'payment-qrs' AND public.aquabest_role() = 'owner');
+
+DROP POLICY IF EXISTS storage_payment_qrs_owner_delete ON storage.objects;
+CREATE POLICY storage_payment_qrs_owner_delete ON storage.objects
+  FOR DELETE TO authenticated
+  USING (bucket_id = 'payment-qrs' AND public.aquabest_role() = 'owner');

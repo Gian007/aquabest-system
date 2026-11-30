@@ -1,0 +1,513 @@
+// Supabase PostgreSQL + Storage Data Adapter for AquaBest
+// Connects directly to Supabase BaaS with idempotent Offline Outbox merging.
+
+import { supabase, supabaseConfigured } from './supabaseClient.js';
+import { getCatalogUnitPrice, INITIAL_LENT_ASSETS } from '../data/managerDemo.js';
+import {
+  buildPaymentSnapshot,
+  getPaymentMethodMeta,
+  isDigitalPaymentMethod,
+  loadPaymentConfigs,
+  normalizePaymentMethodKey
+} from './paymentConfigService.js';
+import { makeClientEventId } from './offlineOutbox.js';
+
+function mapOrderRowToUi(row, itemsByOrderId = new Map()) {
+  const methodKey = normalizePaymentMethodKey(row.payment_method);
+  const methodLabel = getPaymentMethodMeta(methodKey).label;
+  const items = itemsByOrderId.get(row.id) || [];
+  return {
+    id: row.id,
+    orderNumber: row.order_number || row.id,
+    customer: row.customer_name || 'Walk-in Customer',
+    gallonLabel: row.gallon_label || '',
+    source: row.source || 'Walk-in',
+    service: row.service || 'Walk-in',
+    status: row.status || 'Pending Confirmation',
+    paymentStatus: row.payment_status || 'Unpaid',
+    paymentMethod: methodLabel,
+    paymentMethodKey: methodKey,
+    method: methodLabel,
+    reference: row.payment_reference || '',
+    paymentSnapshot: row.payment_account_snapshot || {},
+    amount: Math.round((Number(row.total_cents) || 0) / 100),
+    deliveryFee: Math.round((Number(row.delivery_fee_cents) || 0) / 100),
+    totalCents: Number(row.total_cents) || 0,
+    ownership: row.ownership || 'own',
+    arrangement: row.arrangement || 'refill',
+    assigned: row.assigned_staff || 'Unassigned',
+    date: row.business_date || String(row.created_at || '').slice(0, 10),
+    business_date: row.business_date || String(row.created_at || '').slice(0, 10),
+    created_at: row.created_at,
+    createdAt: row.created_at,
+    updated_at: row.updated_at,
+    completed_at: row.completed_at,
+    notes: row.notes || '',
+    proofPhotoPath: row.proof_photo_path || '',
+    actualDeliveredQty: row.actual_delivered_qty,
+    actualEmptiesCollected: row.actual_empties_collected,
+    actualCashCollected: Math.round((Number(row.actual_cash_collected_cents) || 0) / 100),
+    items: items.map((it) => ({
+      sizeId: it.product_id,
+      quantity: Number(it.quantity) || 0,
+      unit_price_cents: Number(it.unit_price_cents) || 0,
+      line_total_cents: Number(it.line_total_cents) || 0,
+      ownership: it.ownership || row.ownership || 'own',
+      arrangement: it.arrangement || row.arrangement || 'refill'
+    }))
+  };
+}
+
+function mapExpenseRowToUi(row) {
+  const methodKey = normalizePaymentMethodKey(row.payment_method);
+  const methodLabel = getPaymentMethodMeta(methodKey).label;
+  return {
+    id: row.id,
+    category: row.category || 'Supplies',
+    description: row.description || '',
+    amount: Math.round((Number(row.amount_cents) || 0) / 100),
+    paymentMethod: methodLabel,
+    paymentMethodKey: methodKey,
+    paymentStatus: row.payment_status || 'Paid',
+    vendor: row.vendor || '',
+    receiptReference: row.receipt_reference || '',
+    active: row.active !== false,
+    date: row.business_date || String(row.created_at || '').slice(0, 10),
+    createdAt: row.created_at
+  };
+}
+
+function mapLentAssetRowToUi(row) {
+  return {
+    id: row.id,
+    assetType: row.asset_type || 'Store-Owned Gallon',
+    model: row.model || '5-Gallon Container',
+    customer: row.customer_name || '',
+    gallonLabel: row.gallon_label || '',
+    quantity: Number(row.quantity) || 1,
+    status: row.status || 'With Customer',
+    notes: row.notes || '',
+    updatedAt: String(row.updated_at || '').slice(0, 10)
+  };
+}
+
+function dataUrlToBlob(dataUrl) {
+  const [header, base64] = String(dataUrl || '').split(',');
+  if (!base64) return null;
+  const mimeMatch = header.match(/data:([^;]+);/);
+  const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+export const supabaseDataAdapter = {
+  isConfigured: supabaseConfigured,
+
+  async loadWorkspace(fallbackDataset) {
+    if (!supabaseConfigured || !supabase) {
+      throw new Error('Supabase is not configured.');
+    }
+
+    const [
+      ordersRes,
+      itemsRes,
+      expensesRes,
+      inventoryRes,
+      movementsRes,
+      assetsRes,
+      tripsRes,
+      employeesRes,
+      paymentConfigs
+    ] = await Promise.all([
+      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
+      supabase.from('order_items').select('*').limit(1500),
+      supabase.from('expenses').select('*').order('business_date', { ascending: false }).limit(500),
+      supabase.from('inventory').select('*'),
+      supabase.from('inventory_movements').select('*').order('created_at', { ascending: false }).limit(300),
+      supabase.from('lent_assets').select('*').order('updated_at', { ascending: false }).limit(300),
+      supabase.from('delivery_trips').select('*').order('started_at', { ascending: false }).limit(100),
+      supabase.from('employees').select('*'),
+      loadPaymentConfigs()
+    ]);
+
+    if (ordersRes.error) {
+      throw new Error(ordersRes.error.message || 'Could not query Supabase orders table.');
+    }
+
+    const itemsByOrder = new Map();
+    for (const it of itemsRes.data || []) {
+      const list = itemsByOrder.get(it.order_id) || [];
+      list.push(it);
+      itemsByOrder.set(it.order_id, list);
+    }
+
+    const orders = (ordersRes.data || []).map((row) => mapOrderRowToUi(row, itemsByOrder));
+    const expenses = (expensesRes.data || []).map(mapExpenseRowToUi);
+    const stock = (inventoryRes.data || []).map((i) => ({
+      id: i.id,
+      label: i.label,
+      openingQuantity: Number(i.opening_quantity) || 0,
+      quantity: Number(i.quantity) || 0,
+      minimum: Number(i.minimum) || 5
+    }));
+    const stockLog = (movementsRes.data || []).map((m) => ({
+      id: m.id,
+      productId: m.product_id,
+      type: m.movement_type,
+      quantity: Number(m.quantity) || 0,
+      reason: m.reason || '',
+      orderId: m.order_id || null,
+      automatic: Boolean(m.automatic),
+      date: m.business_date,
+      time: m.created_at
+    }));
+    const lentAssets = (assetsRes.data || []).length
+      ? assetsRes.data.map(mapLentAssetRowToUi)
+      : INITIAL_LENT_ASSETS;
+    const trips = (tripsRes.data || []).map((t) => ({
+      id: t.id,
+      orderId: t.id,
+      customer: 'Delivery Batch',
+      address: 'Milan Residenze delivery route',
+      items: `${t.bottles_loaded || 0} bottle(s)`,
+      status: t.trip_status || 'Active',
+      paymentStatus: t.remittance_status === 'Verified' ? 'Paid' : 'Unpaid',
+      amount: Math.round((Number(t.collected_cash_cents) || 0) / 100),
+      driver: t.assigned_staff_name || 'Staff A',
+      expectedBottles: Number(t.expected_bottles) || 0,
+      bottlesLoaded: Number(t.bottles_loaded) || 0,
+      emptiesCollected: Number(t.empties_collected) || 0,
+      collectedCash: Math.round((Number(t.collected_cash_cents) || 0) / 100),
+      remittance: t.remittance_status || 'Pending'
+    }));
+    const employees = (employeesRes.data || []).length
+      ? employeesRes.data.map((e) => ({
+          id: e.employee_code || e.id,
+          name: e.full_name,
+          role: e.role,
+          status: e.status === 'active' ? 'Active' : 'Inactive',
+          phone: e.phone || '',
+          email: e.email || ''
+        }))
+      : fallbackDataset.employees || [];
+
+    return {
+      mode: 'supabase',
+      backendStatus: 'online',
+      backendError: '',
+      metadata: { name: 'AquaBest Supabase BaaS', synthetic: false },
+      demoAsOf: new Date().toLocaleDateString('en-CA'),
+      operationalSettings: fallbackDataset.operational_settings,
+      employees,
+      supplies: fallbackDataset.supplies || [],
+      orders,
+      expenses,
+      stock,
+      lentAssets,
+      stockLog,
+      containerMovements: [],
+      trips,
+      paymentConfigs,
+      notifications: []
+    };
+  },
+
+  async createOrder(payload) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+
+    const nowIso = new Date().toISOString();
+    const id = payload.id || `AB-${String(Date.now()).slice(-6)}`;
+    const source = payload.source || 'Walk-in';
+    const isWalkIn = source === 'Walk-in';
+    const service = isWalkIn ? 'Walk-in' : (payload.service || 'Delivery');
+    const ownership = payload.ownership || 'own';
+    const isStoreStock = ownership === 'lent' || ownership === 'sold' || ownership === 'store';
+    const arrangement = ownership === 'sold'
+      ? 'purchase'
+      : ownership === 'lent'
+        ? 'returnable'
+        : (payload.arrangement || 'refill');
+
+    const methodKey = normalizePaymentMethodKey(payload.paymentMethod || 'cash');
+    const isDigital = isDigitalPaymentMethod(methodKey);
+    // Strict Payment Status Rule: Digital methods NEVER auto-mark Paid on QR display/selection.
+    const paymentStatus = isDigital
+      ? 'Pending Verification'
+      : isWalkIn
+        ? (payload.paymentStatus || 'Paid')
+        : (payload.paymentStatus || 'Unpaid');
+    const status = isWalkIn ? 'Completed' : (payload.status || 'Pending Confirmation');
+    const deliveryFee = isWalkIn ? 0 : Math.max(0, Number(payload.deliveryFee || 0) || 0);
+    const businessDate = payload.date || new Date().toLocaleDateString('en-CA');
+
+    const items = (payload.items || []).map((it) => {
+      const unitPrice = getCatalogUnitPrice(it.sizeId, ownership, arrangement);
+      const qty = Number(it.quantity) || 0;
+      return {
+        sizeId: it.sizeId,
+        quantity: qty,
+        unit_price_cents: unitPrice * 100,
+        line_total_cents: qty * unitPrice * 100,
+        ownership,
+        arrangement
+      };
+    });
+    const subtotalCents = items.reduce((sum, it) => sum + it.line_total_cents, 0);
+    const totalCents = subtotalCents + deliveryFee * 100;
+    const paymentSnapshot = buildPaymentSnapshot(methodKey, null, payload.reference);
+
+    const orderRow = {
+      id,
+      order_number: id,
+      customer_name: String(payload.customer || '').trim() || 'Walk-in Customer',
+      gallon_label: String(payload.gallonLabel || payload.gallon_label || '').trim() || (isWalkIn ? 'Walk-in Counter' : ''),
+      source,
+      service,
+      ownership,
+      arrangement,
+      status,
+      payment_method: methodKey,
+      payment_status: paymentStatus,
+      payment_reference: String(payload.reference || '').trim(),
+      payment_account_snapshot: paymentSnapshot,
+      subtotal_cents: subtotalCents,
+      delivery_fee_cents: deliveryFee * 100,
+      total_cents: totalCents,
+      assigned_staff: payload.assigned || (isWalkIn ? 'Station Counter' : 'Unassigned'),
+      notes: payload.notes || '',
+      client_event_id: payload.client_event_id || makeClientEventId('order', id),
+      business_date: businessDate,
+      created_at: nowIso,
+      updated_at: nowIso,
+      completed_at: status === 'Completed' ? nowIso : null
+    };
+
+    const { error: orderErr } = await supabase.from('orders').insert(orderRow);
+    if (orderErr) throw new Error(orderErr.message || 'Could not save order to Supabase.');
+
+    if (items.length) {
+      await supabase.from('order_items').insert(
+        items.map((it) => ({
+          order_id: id,
+          product_id: it.sizeId,
+          quantity: it.quantity,
+          unit_price_cents: it.unit_price_cents,
+          line_total_cents: it.line_total_cents,
+          ownership: it.ownership,
+          arrangement: it.arrangement
+        }))
+      );
+    }
+
+    await supabase.from('payments').insert({
+      order_id: id,
+      payment_method: methodKey,
+      amount_cents: totalCents,
+      status: paymentStatus,
+      reference_number: String(payload.reference || '').trim(),
+      account_name_snapshot: paymentSnapshot.accountName,
+      account_number_snapshot: paymentSnapshot.accountNumber,
+      client_event_id: makeClientEventId('pay', id)
+    }).catch(() => {});
+
+    if (isStoreStock && items.length) {
+      for (const it of items) {
+        await supabase.from('inventory_movements').insert({
+          id: `${id}-${it.sizeId}`,
+          product_id: it.sizeId,
+          movement_type: 'OUT',
+          quantity: it.quantity,
+          reason: arrangement === 'returnable' ? 'Store-owned lent container issued' : 'Store-owned new container sold',
+          order_id: id,
+          automatic: true,
+          business_date: businessDate
+        }).catch(() => {});
+      }
+    }
+
+    return {
+      order: mapOrderRowToUi(
+        orderRow,
+        new Map([[id, items.map((it) => ({ ...it, product_id: it.sizeId }))]])
+      )
+    };
+  },
+
+  async updateOrder(id, patch) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const nowIso = new Date().toISOString();
+    const dbPatch = { updated_at: nowIso };
+    if (patch.status !== undefined) {
+      dbPatch.status = patch.status;
+      if (['Completed', 'Delivered', 'Picked Up'].includes(patch.status)) {
+        dbPatch.completed_at = nowIso;
+      }
+    }
+    if (patch.paymentStatus !== undefined) dbPatch.payment_status = patch.paymentStatus;
+    if (patch.paymentMethod !== undefined) dbPatch.payment_method = normalizePaymentMethodKey(patch.paymentMethod);
+    if (patch.reference !== undefined) dbPatch.payment_reference = String(patch.reference || '').trim();
+    if (patch.assigned !== undefined) dbPatch.assigned_staff = patch.assigned;
+    if (patch.notes !== undefined) dbPatch.notes = patch.notes;
+    if (patch.proofPhotoPath !== undefined) dbPatch.proof_photo_path = patch.proofPhotoPath;
+    if (patch.actualDeliveredQty !== undefined) dbPatch.actual_delivered_qty = Number(patch.actualDeliveredQty);
+    if (patch.actualEmptiesCollected !== undefined) dbPatch.actual_empties_collected = Number(patch.actualEmptiesCollected);
+    if (patch.actualCashCollected !== undefined) dbPatch.actual_cash_collected_cents = Math.round(Number(patch.actualCashCollected || 0) * 100);
+
+    const { data, error } = await supabase
+      .from('orders')
+      .update(dbPatch)
+      .eq('id', id)
+      .select()
+      .maybeSingle();
+
+    if (error) throw new Error(error.message || 'Could not update order in Supabase.');
+    return { order: data ? mapOrderRowToUi(data) : { id, ...patch } };
+  },
+
+  async syncOfflineTaskCompletion(event) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+
+    // Check idempotency in audit_logs so a replayed event never duplicates work
+    if (event.client_event_id) {
+      const { data: existingAudit } = await supabase
+        .from('audit_logs')
+        .select('id')
+        .eq('client_event_id', event.client_event_id)
+        .maybeSingle();
+      if (existingAudit) {
+        return { deduplicated: true };
+      }
+    }
+
+    let uploadedProofPath = '';
+    if (event.proofDataUrl) {
+      const blob = dataUrlToBlob(event.proofDataUrl);
+      if (blob) {
+        const proofPath = `proofs/${event.orderId}-${Date.now()}.jpg`;
+        const { error: uploadErr } = await supabase.storage
+          .from('delivery-proofs')
+          .upload(proofPath, blob, { upsert: true, contentType: blob.type || 'image/jpeg' });
+        if (!uploadErr) uploadedProofPath = proofPath;
+      }
+    }
+
+    const patch = {
+      ...(event.patch || {}),
+      ...(uploadedProofPath ? { proofPhotoPath: uploadedProofPath } : {})
+    };
+    await this.updateOrder(event.orderId, patch);
+
+    await supabase.from('audit_logs').insert({
+      actor_name: event.actorName || 'Staff Member',
+      actor_role: 'staff',
+      entity_type: 'order',
+      entity_id: String(event.orderId || ''),
+      action: event.action || 'offline_task_completed',
+      details: {
+        ...patch,
+        queuedAt: event.queuedAt,
+        syncedAt: new Date().toISOString()
+      },
+      client_event_id: event.client_event_id
+    });
+
+    return { deduplicated: false, uploadedProofPath };
+  },
+
+  async recordInventoryMovement({ productId, type, quantity, reason }) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const nowIso = new Date().toISOString();
+    const qty = Number(quantity);
+    const movementId = `MAN-${Date.now()}`;
+    const businessDate = new Date().toLocaleDateString('en-CA');
+
+    const { data: invRow } = await supabase.from('inventory').select('quantity').eq('id', productId).maybeSingle();
+    const nextQty = Math.max(0, (Number(invRow?.quantity) || 0) + (type === 'IN' ? qty : -qty));
+    await supabase.from('inventory').update({ quantity: nextQty, updated_at: nowIso }).eq('id', productId);
+
+    const { error } = await supabase.from('inventory_movements').insert({
+      id: movementId,
+      product_id: productId,
+      movement_type: type,
+      quantity: qty,
+      reason: reason || '',
+      automatic: false,
+      business_date: businessDate,
+      created_at: nowIso
+    });
+    if (error) throw new Error(error.message || 'Could not record stock movement.');
+    return {
+      movement: { id: movementId, productId, type, quantity: qty, reason, orderId: null, automatic: false, date: businessDate, time: nowIso }
+    };
+  },
+
+  async createLentAsset(payload) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const id = `${payload.assetType === 'Water Dispenser' ? 'DISP' : 'GAL'}-${String(Date.now()).slice(-5)}`;
+    const row = {
+      id,
+      asset_type: payload.assetType || 'Store-Owned Gallon',
+      model: payload.model || '5-Gallon Container',
+      customer_name: payload.customer,
+      gallon_label: payload.gallonLabel || '',
+      quantity: Number(payload.quantity) || 1,
+      status: payload.status || 'With Customer',
+      notes: payload.notes || '',
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabase.from('lent_assets').insert(row);
+    if (error) throw new Error(error.message || 'Could not save lent asset.');
+    return { asset: mapLentAssetRowToUi(row) };
+  },
+
+  async updateLentAsset(id, patch) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const dbPatch = { updated_at: new Date().toISOString() };
+    if (patch.status !== undefined) dbPatch.status = patch.status;
+    if (patch.quantity !== undefined) dbPatch.quantity = Number(patch.quantity);
+    if (patch.notes !== undefined) dbPatch.notes = patch.notes;
+    if (patch.gallonLabel !== undefined) dbPatch.gallon_label = patch.gallonLabel;
+
+    const { data, error } = await supabase.from('lent_assets').update(dbPatch).eq('id', id).select().maybeSingle();
+    if (error) throw new Error(error.message || 'Could not update lent asset.');
+    return { asset: data ? mapLentAssetRowToUi(data) : { id, ...patch } };
+  },
+
+  async createExpense(payload) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const id = `EXP-${Date.now()}`;
+    const methodKey = normalizePaymentMethodKey(payload.paymentMethod || 'cash');
+    const row = {
+      id,
+      category: payload.category || 'Supplies',
+      description: payload.description || '',
+      amount_cents: Math.round((Number(payload.amount) || 0) * 100),
+      payment_method: methodKey,
+      payment_status: payload.paymentStatus || 'Paid',
+      vendor: payload.vendor || '',
+      receipt_reference: payload.receiptReference || '',
+      active: true,
+      business_date: payload.date || new Date().toLocaleDateString('en-CA')
+    };
+    const { error } = await supabase.from('expenses').insert(row);
+    if (error) throw new Error(error.message || 'Could not save expense.');
+    return { expense: mapExpenseRowToUi(row) };
+  },
+
+  async updateExpense(id, patch) {
+    if (!supabaseConfigured || !supabase) throw new Error('Supabase is not configured.');
+    const dbPatch = { updated_at: new Date().toISOString() };
+    if (patch.paymentStatus !== undefined) dbPatch.payment_status = patch.paymentStatus;
+    if (patch.paymentMethod !== undefined) dbPatch.payment_method = normalizePaymentMethodKey(patch.paymentMethod);
+    if (patch.active !== undefined) dbPatch.active = Boolean(patch.active);
+    if (patch.amount !== undefined) dbPatch.amount_cents = Math.round(Number(patch.amount) * 100);
+    if (patch.description !== undefined) dbPatch.description = patch.description;
+    if (patch.category !== undefined) dbPatch.category = patch.category;
+
+    const { data, error } = await supabase.from('expenses').update(dbPatch).eq('id', id).select().maybeSingle();
+    if (error) throw new Error(error.message || 'Could not update expense.');
+    return { expense: data ? mapExpenseRowToUi(data) : { id, ...patch } };
+  }
+};
