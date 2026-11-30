@@ -5,6 +5,7 @@ import { formatMoney, formatOrderTitle, formatShortTimestamp, orderSummary } fro
 import { STAFF_DEMO_KEYS } from '../services/staffDemoAdapter.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
 import { saveLocalProof } from './staffProofStorage.js';
+import { formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 import './managerControl.css';
 import './staffOperations.css';
 import './managerSimplified.css';
