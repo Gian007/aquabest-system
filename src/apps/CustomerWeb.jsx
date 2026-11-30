@@ -338,6 +338,7 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
       <CustomerOnboarding
         pendingCustomer={customer}
         initialMode={showAuthGate && customer && !customer.emailVerified ? 'verify' : 'signin'}
+        isCustomerOnlyApk={isCustomerOnlyApk}
         onComplete={onOnboard}
       />
     );

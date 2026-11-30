@@ -127,3 +127,423 @@
   .phone-entry-screen .welcome-stage .welcome-phone-form {padding-top:13px;padding-bottom:14px;gap:6px;}
   .phone-entry-screen .welcome-phone-form .order-primary {min-height:42px;}
 }
+
+/* ==========================================================================
+   Full-Screen Customer Auth (matches Business Login edge-to-edge split)
+   + Desktop Sliding Panel Animation on Create Account
+   ========================================================================== */
+.onboarding-shell.customer-auth {
+  --ca-primary: #244ea3;
+  --ca-navy: #1b2f63;
+  --ca-aqua: #2aa9c5;
+  --ca-border: #d9e2ec;
+  --ca-muted: #64748b;
+  max-width: none;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #f8fbff;
+  color: #182b4d;
+  overflow-x: clip;
+  overflow-y: visible;
+}
+.onboarding-shell.customer-auth * { box-sizing: border-box; }
+.onboarding-shell.customer-auth button { cursor: pointer; }
+
+.customer-auth-layout {
+  position: relative;
+  display: flex;
+  width: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow-x: clip;
+}
+
+/* Left Brand Showcase Panel (46% on desktop; slides to right on Create Account) */
+.customer-auth-hero {
+  flex: 0 0 46%;
+  width: 46%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(clamp(28px, 4.3vw, 60px) + var(--ab-safe-top, env(safe-area-inset-top, 0px))) clamp(30px, 5vw, 84px) calc(clamp(28px, 4.3vw, 60px) + var(--ab-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  background: #1b2f63;
+  color: #fff;
+  position: relative;
+  z-index: 2;
+  transform: translateX(0);
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.customer-auth-brand {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+}
+.customer-auth-brand img {
+  width: clamp(132px, 12vw, 180px);
+  height: auto;
+  max-height: 64px;
+  object-fit: contain;
+  filter: brightness(0) invert(1);
+}
+.customer-auth-brand span {
+  border-left: 1px solid #96abd2;
+  padding-left: 20px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #c5d6f4;
+}
+
+.customer-auth-hero-copy {
+  margin: 48px 0;
+  max-width: 520px;
+  animation: custHeroCopyIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.customer-auth-kicker {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  color: #8bd8e9;
+  margin: 0 0 20px;
+}
+.customer-auth-hero h1 {
+  font-size: clamp(38px, 3.7vw, 62px);
+  line-height: 1.1;
+  letter-spacing: -2px;
+  font-weight: 850;
+  margin: 0 0 20px;
+  color: #fff;
+  text-wrap: balance;
+}
+.customer-auth-hero h1 em {
+  font-style: normal;
+  color: #74d7e9;
+}
+.customer-auth-description {
+  font-size: 15px;
+  line-height: 1.75;
+  max-width: 430px;
+  color: #d2dff3;
+  margin: 0;
+}
+.customer-auth-benefits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 28px;
+  max-width: 490px;
+}
+.customer-auth-benefits span {
+  padding: 8px 13px;
+  border: 1px solid rgba(129, 153, 195, 0.38);
+  border-radius: 999px;
+  font-size: 12px;
+  color: #e0ecfc;
+  background: rgba(255, 255, 255, 0.06);
+}
+.customer-auth-hero-cta {
+  margin-top: 28px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 1px solid rgba(116, 215, 233, 0.45);
+  background: rgba(255, 255, 255, 0.09);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 750;
+  transition: background 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+.customer-auth-hero-cta:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(116, 215, 233, 0.78);
+  transform: translateY(-1px);
+}
+.customer-auth-hero-footer {
+  font-size: 11px;
+  color: #b7c9e7;
+  margin: 0;
+}
+.customer-auth-hero-footer span { padding: 0 6px; }
+
+/* Right Form Panel (54% on desktop; slides to left on Create Account) */
+.customer-auth-right {
+  flex: 0 0 54%;
+  width: 54%;
+  min-width: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: calc(44px + var(--ab-safe-top, env(safe-area-inset-top, 0px))) clamp(24px, 4.5vw, 72px) calc(40px + var(--ab-safe-bottom, env(safe-area-inset-bottom, 0px)));
+  gap: 24px;
+  background: #f8fbff;
+  transform: translateX(0);
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.customer-auth-desktop-tools {
+  position: absolute;
+  top: calc(20px + var(--ab-safe-top, env(safe-area-inset-top, 0px)));
+  right: 24px;
+  z-index: 4;
+}
+
+.customer-auth-theme {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  border: 1px solid var(--ca-border);
+  background: #fff;
+  color: var(--ca-navy);
+  transition: background 180ms ease, border-color 180ms ease;
+}
+.customer-auth-theme:hover {
+  background: #eef4ff;
+  border-color: #b7c9e7;
+}
+
+.customer-auth-mobile-brand {
+  display: none !important;
+}
+
+.customer-auth-card {
+  width: 100%;
+  max-width: 440px;
+  transition: max-width 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.customer-auth-card.is-wide {
+  max-width: 540px;
+}
+
+.customer-auth .onboarding-mode-switch {
+  margin-bottom: 24px;
+}
+
+.customer-auth-heading {
+  margin-bottom: 22px;
+}
+.customer-auth-eyebrow {
+  display: inline-block;
+  font-weight: 850;
+  font-size: 11px;
+  letter-spacing: 1.8px;
+  color: var(--ca-primary);
+}
+.customer-auth-heading h1 {
+  font-size: clamp(26px, 2.3vw, 35px);
+  line-height: 1.15;
+  letter-spacing: -0.9px;
+  font-weight: 800;
+  color: var(--ca-navy);
+  margin: 10px 0 8px;
+}
+.customer-auth-heading p {
+  color: var(--ca-muted);
+  line-height: 1.55;
+  font-size: 14px;
+  margin: 0;
+}
+
+/* Flat form matching Business Login — no outer card border */
+.customer-auth .onboarding-form {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
+  gap: 12px;
+}
+.customer-auth .onboarding-form label {
+  font-size: 13px;
+  font-weight: 750;
+  color: #253b5b;
+  margin: 2px 0 0;
+}
+.customer-auth .onboarding-form input,
+.customer-auth .onboarding-form .form-control {
+  min-height: 48px;
+  border: 1px solid #cbd7e6;
+  border-radius: 12px;
+  background: #fff;
+  color: #1b2f63;
+  font-size: 16px;
+  padding: 10px 14px;
+}
+.customer-auth .onboarding-form .field-with-icon {
+  min-height: 48px;
+  border: 1px solid #cbd7e6;
+  border-radius: 12px;
+  background: #fff;
+  padding: 0 12px;
+}
+.customer-auth .onboarding-form .field-with-icon input {
+  border: 0;
+  background: transparent;
+  padding: 10px 4px;
+  min-height: 46px;
+}
+.customer-auth .onboarding-form .order-primary {
+  margin-top: 8px;
+  min-height: 50px;
+  border-radius: 12px;
+  font-weight: 800;
+}
+
+/* Compact 2-column fill-up form grid on desktop */
+.customer-signup-form {
+  display: grid;
+  gap: 16px !important;
+}
+.customer-signup-section {
+  display: grid;
+  gap: 11px;
+}
+.customer-signup-section + .customer-signup-section {
+  padding-top: 14px;
+  border-top: 1px solid var(--ca-border);
+}
+.customer-signup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.customer-field-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.customer-auth .onboarding-demo-box {
+  margin-top: 22px;
+  border-radius: 14px;
+}
+.customer-auth-bottom {
+  font-size: 12px;
+  color: #8793a4;
+  text-align: center;
+  margin-top: 4px;
+}
+.customer-auth-bottom a {
+  color: var(--ca-primary);
+  text-decoration: none;
+  font-weight: 750;
+}
+.customer-auth-bottom a:hover { text-decoration: underline; }
+
+/* Desktop Sliding Split-Screen Animation when Create Account is active */
+@media (min-width: 901px) {
+  .onboarding-shell.customer-auth.customer-auth-mode-signup .customer-auth-hero {
+    transform: translateX(117.3913%);
+  }
+  .onboarding-shell.customer-auth.customer-auth-mode-signup .customer-auth-right {
+    transform: translateX(-85.1852%);
+  }
+  .customer-auth-stage {
+    animation: custStageSlideIn 440ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .customer-auth-signup-stage .customer-signup-stagger-1 {
+    animation: custFieldReveal 420ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+  }
+  .customer-auth-signup-stage .customer-signup-stagger-2 {
+    animation: custFieldReveal 440ms cubic-bezier(0.22, 1, 0.36, 1) 170ms both;
+  }
+}
+
+@keyframes custStageSlideIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes custFieldReveal {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes custHeroCopyIn {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Mobile & Tablet: Edge-to-Edge Full Screen (identical feel to Business Login) */
+@media (max-width: 900px) {
+  .customer-auth-layout { display: block; }
+  .customer-auth-hero { display: none; }
+  .customer-auth-desktop-tools { display: none; }
+  .customer-auth-right {
+    width: 100%;
+    flex: none;
+    justify-content: flex-start;
+    padding: calc(24px + var(--ab-safe-top, env(safe-area-inset-top, 0px))) 20px calc(34px + var(--ab-safe-bottom, env(safe-area-inset-bottom, 0px)));
+    gap: 24px;
+    transform: none !important;
+  }
+  .customer-auth-mobile-brand {
+    display: flex !important;
+    align-items: center;
+    justify-content: flex-start !important;
+    gap: 12px;
+    width: 100%;
+    max-width: 460px;
+    min-height: 44px;
+  }
+  .customer-auth-mobile-brand img {
+    width: 128px !important;
+    height: auto !important;
+    max-height: 46px;
+    object-fit: contain;
+    object-position: left !important;
+  }
+  .customer-auth-mobile-brand .customer-auth-theme {
+    margin-left: auto;
+  }
+  .customer-auth-card,
+  .customer-auth-card.is-wide {
+    max-width: 460px;
+  }
+  .customer-signup-grid {
+    grid-template-columns: 1fr;
+  }
+  .customer-auth-stage {
+    animation: custStageSlideIn 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@media (max-width: 420px) {
+  .customer-auth-mobile-brand .onboarding-station-pill {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .customer-auth-hero,
+  .customer-auth-right,
+  .customer-auth-hero-copy,
+  .customer-auth-stage,
+  .customer-signup-stagger-1,
+  .customer-signup-stagger-2 {
+    transition: none !important;
+    animation: none !important;
+  }
+}
