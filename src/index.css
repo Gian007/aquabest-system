@@ -1873,6 +1873,123 @@ html[data-theme="dark"] .customer-menu a:hover {
   background: #21262d !important;
 }
 
+/* ==========================================================================
+   Dark Mode contrast fixes — shared Staff / Manager / Owner components
+   (light mode untouched)
+   ========================================================================== */
+
+/* Panels that were still white */
+html[data-theme="dark"] .staffapp .staffapp-task-remaining,
+html[data-theme="dark"] .staffapp .staffapp-trip-panel,
+html[data-theme="dark"] .staffapp .staffapp-dispatch-panel {
+  background: #161b22 !important;
+  border-color: #30363d !important;
+}
+html[data-theme="dark"] .staffapp .staffapp-task-remaining h2 { color: #e6edf3 !important; }
+html[data-theme="dark"] .staffapp .staffapp-task-remaining h2 small { color: #8b949e !important; }
+
+/* Active / Completed tab switch */
+html[data-theme="dark"] .staffapp .staffapp-trip-switch {
+  background: #161b22 !important;
+  border-color: #30363d !important;
+}
+html[data-theme="dark"] .staffapp .staffapp-trip-switch button { color: #8b949e !important; }
+html[data-theme="dark"] .staffapp .staffapp-trip-switch button.active {
+  color: #58a6ff !important;
+  border-bottom-color: #58a6ff !important;
+}
+
+/* Quick Walk-in POS tiles + widget links */
+html[data-theme="dark"] .staffapp-quick-pos button {
+  background: #21262d !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
+}
+html[data-theme="dark"] .staffapp-quick-pos button:hover { background: #30363d !important; }
+html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-copy strong { color: #e6edf3 !important; }
+html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-copy strong svg { color: #58a6ff !important; }
+html[data-theme="dark"] .staffapp-quick-pos button small,
+html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-copy small { color: #8b949e !important; }
+html[data-theme="dark"] .staffapp .staffapp-quick-pos .staffapp-quick-pos-image {
+  background: #f0f6fc !important;
+  border-radius: 8px;
+}
+html[data-theme="dark"] .staffapp-widget-heading button,
+html[data-theme="dark"] .staffapp-widget-textlink { color: #58a6ff !important; }
+html[data-theme="dark"] .staffapp-widget-footer small { color: #8b949e !important; }
+
+/* Task-type badges (Refill / Collect / Delivery / Pickup) */
+html[data-theme="dark"] .staffapp .staffapp-next-type-refill { background: rgba(56, 139, 253, 0.15) !important; color: #79c0ff !important; }
+html[data-theme="dark"] .staffapp .staffapp-next-type-collection { background: rgba(210, 153, 34, 0.15) !important; color: #e3b341 !important; }
+html[data-theme="dark"] .staffapp .staffapp-next-type-delivery { background: rgba(46, 160, 67, 0.15) !important; color: #56d364 !important; }
+html[data-theme="dark"] .staffapp .staffapp-next-type-pickup { background: rgba(163, 113, 247, 0.15) !important; color: #d2a8ff !important; }
+html[data-theme="dark"] .staffapp .staffapp-up-next-info > span:not(.staffapp-next-type) { color: #8b949e !important; }
+
+/* Staff POS page: product cards, summary, buttons */
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-product,
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-summary {
+  background: #161b22 !important;
+  border-color: #30363d !important;
+  box-shadow: none !important;
+  color: #e6edf3 !important;
+}
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-product-info strong,
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-qty span,
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-summary > strong,
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-summary .total strong { color: #e6edf3 !important; }
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-product-info small,
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-product-info small span,
+html[data-theme="dark"] .mgmt-product-info small { color: #8b949e !important; }
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-qty button {
+  background: #21262d !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
+}
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos .mgmt-summary .total { border-top-color: #30363d !important; }
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos-actions .mgmt-btn.secondary {
+  background: #21262d !important;
+  border-color: #30363d !important;
+  color: #e6edf3 !important;
+  box-shadow: none !important;
+}
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos-submit:not(:disabled),
+html[data-theme="dark"] .staffapp .staffapp-pos-submit:not(:disabled) {
+  background: #1f6feb !important;
+  color: #fff !important;
+  border-color: #1f6feb !important;
+}
+html[data-theme="dark"] .staffapp-pos-page .staffapp-pos-submit:disabled,
+html[data-theme="dark"] .staffapp .staffapp-pos-submit:disabled,
+html[data-theme="dark"] .mgmt-btn:disabled {
+  background: #21262d !important;
+  border: 1px solid #30363d !important;
+  color: #8b949e !important;
+  opacity: 1 !important;
+}
+html[data-theme="dark"] .staffapp-pos-page .staffapp-bottom { border-color: #30363d !important; }
+
+/* Muted helper text that fell below readable contrast */
+html[data-theme="dark"] .staffapp small,
+html[data-theme="dark"] .staffapp-more small,
+html[data-theme="dark"] .manager-staff-state small,
+html[data-theme="dark"] .manager-staff-state,
+html[data-theme="dark"] .owner-op-result-label,
+html[data-theme="dark"] .owner-chart-empty,
+html[data-theme="dark"] .owner-chart-empty small { color: #8b949e !important; }
+
+/* Segmented toggles (Owner metric toggle, Sales segmented group) */
+html[data-theme="dark"] .owner-metric-toggle button:not(.active),
+html[data-theme="dark"] .sales-segmented-group .sales-seg-btn:not(.active) { color: #8b949e !important; }
+html[data-theme="dark"] .owner-metric-toggle button.active,
+html[data-theme="dark"] .sales-segmented-group .sales-seg-btn.active {
+  background: #30363d !important;
+  color: #e6edf3 !important;
+}
+
+/* Status pills (Employees active/inactive) */
+html[data-theme="dark"] .owner-state { background: #21262d !important; color: #8b949e !important; border-color: #30363d !important; }
+html[data-theme="dark"] .owner-state.active { background: rgba(46, 160, 67, 0.15) !important; color: #56d364 !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
