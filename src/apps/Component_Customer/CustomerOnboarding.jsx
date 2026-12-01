@@ -207,7 +207,7 @@ export default function CustomerOnboarding({
                 <div className="customer-auth-benefits" aria-label="Service features">
                   <span>Purified ₱45 · Alkaline ₱65</span>
                   <span>Collect &amp; Return bottles</span>
-                  <span>Cash, GCash &amp; Card</span>
+                  <span>Cash, GCash, BPI &amp; BDO</span>
                 </div>
                 <button
                   type="button"

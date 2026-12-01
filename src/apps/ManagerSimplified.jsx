@@ -76,7 +76,7 @@ const fromManager = (o) => {
     o.status === 'Pending Confirmation'
       ? 'waiting'
       : o.status === 'Confirmed'
-        ? (isCollectReturn ? 'collection' : 'pending')
+        ? (isCollectReturn && !(Number(o.actualEmptiesCollected) > 0) ? 'collection' : 'pending')
         : o.status === 'Preparing'
           ? 'refilling'
           : o.status === 'Ready'

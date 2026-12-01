@@ -1,14 +1,17 @@
-// Fixed 5-Method AquaBest Payment System & Admin Payment Settings Service
-// Strict allowed methods: 'cash', 'gcash', 'qr', 'bpi', 'bdo'
+// Fixed 4-Method AquaBest Payment System & Admin Payment Settings Service
+// Strict allowed methods: 'cash', 'gcash', 'bpi', 'bdo'
+// (QR payments are handled through GCash, BPI, and BDO QR codes.)
 // Persists in Supabase (payment_configs + payment-qrs Storage + payment_config_audit_logs)
 // with seamless localStorage fallback in Demo mode. Never hardcodes real account numbers or QR URLs.
 
-import { supabase, supabaseConfigured } from './supabaseClient.js';
+import { formatSupabaseError, supabase, supabaseConfigured } from './supabaseClient.js';
 
 export const PAYMENT_CONFIG_STORAGE_KEY = 'aquabest-payment-configs-v1';
 export const PAYMENT_CONFIG_AUDIT_KEY = 'aquabest-payment-config-audit-v1';
 export const MAX_QR_FILE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ALLOWED_QR_MIME_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
+
+export const ALLOWED_PAYMENT_METHOD_IDS = Object.freeze(['cash', 'gcash', 'bpi', 'bdo']);
 
 export const FIXED_PAYMENT_METHODS = [
   {
@@ -38,21 +41,6 @@ export const FIXED_PAYMENT_METHODS = [
     brandColor: '#007DFE',
     brandBg: 'rgba(0, 125, 254, 0.10)',
     brandBorder: 'rgba(0, 125, 254, 0.35)'
-  },
-  {
-    id: 'qr',
-    label: 'QR',
-    labelDelivery: 'QR Payment',
-    labelPickup: 'QR Payment',
-    descriptionDelivery: 'Scan official AquaBest QR Ph code; verified by station staff.',
-    descriptionPickup: 'Scan official AquaBest QR Ph code; verified by station staff.',
-    requiresQr: true,
-    requiresAccount: false,
-    accountNumberLabel: 'Merchant / Reference Label (optional)',
-    accountNumberPlaceholder: 'e.g. AquaBest QR Ph',
-    brandColor: '#0284C7',
-    brandBg: 'rgba(2, 132, 199, 0.10)',
-    brandBorder: 'rgba(2, 132, 199, 0.35)'
   },
   {
     id: 'bpi',
@@ -87,16 +75,25 @@ export const FIXED_PAYMENT_METHODS = [
   }
 ];
 
-export const DIGITAL_PAYMENT_METHOD_IDS = ['gcash', 'qr', 'bpi', 'bdo'];
+export const DIGITAL_PAYMENT_METHOD_IDS = ['gcash', 'bpi', 'bdo'];
+
+function isSupabaseLiveMode() {
+  const env = typeof import.meta !== 'undefined' && import.meta.env ? import.meta.env : {};
+  const envMode = String(env.VITE_DATA_MODE || '').trim().toLowerCase();
+  if (envMode === 'demo') return false;
+  if (String(env.MODE || '').trim().toLowerCase() === 'demo') return false;
+  return supabaseConfigured && Boolean(supabase);
+}
 
 export function normalizePaymentMethodKey(method = 'cash') {
   const raw = String(method || '').trim().toLowerCase();
   if (!raw || raw === 'cash' || raw.includes('cod')) return 'cash';
-  if (raw === 'gcash' || raw.includes('gcash')) return 'gcash';
-  if (raw === 'qr' || raw.includes('qr')) return 'qr';
   if (raw === 'bpi' || raw.includes('bpi')) return 'bpi';
   if (raw === 'bdo' || raw.includes('bdo')) return 'bdo';
-  // Legacy fallback so historical demo records never break
+  if (raw === 'gcash' || raw.includes('gcash')) return 'gcash';
+  // Legacy standalone 'qr' / 'QR Payment' / 'QR Ph' records safely normalize to GCash
+  if (raw === 'qr' || raw.includes('qr')) return 'gcash';
+  // Legacy bank transfer / card demo records normalize to BPI
   if (raw.includes('bank') || raw.includes('card')) return 'bpi';
   return 'cash';
 }
@@ -122,7 +119,7 @@ export function createDefaultPaymentConfigs() {
       instructions:
         m.id === 'cash'
           ? 'Pay directly in cash upon checkout or delivery handover.'
-          : `Transfer via ${m.label} and share your reference number for station verification.`,
+          : `Transfer via ${m.label} QR or account and share your reference number for station verification.`,
       qrImagePath: '',
       qrImageUrl: '',
       updatedByName: 'Not configured',
@@ -154,7 +151,11 @@ function readLocalConfigs() {
 function writeLocalConfigs(configs) {
   if (typeof window === 'undefined' || !window.localStorage) return;
   try {
-    window.localStorage.setItem(PAYMENT_CONFIG_STORAGE_KEY, JSON.stringify(configs));
+    const sanitized = {};
+    for (const m of FIXED_PAYMENT_METHODS) {
+      if (configs?.[m.id]) sanitized[m.id] = configs[m.id];
+    }
+    window.localStorage.setItem(PAYMENT_CONFIG_STORAGE_KEY, JSON.stringify(sanitized));
   } catch {
     // Ignore storage quota errors
   }
@@ -204,33 +205,49 @@ function readFileAsDataUrl(file) {
   });
 }
 
-export async function loadPaymentConfigs() {
+export async function loadPaymentConfigsWithStatus() {
   const local = readLocalConfigs();
-  if (!supabaseConfigured || !supabase) return local;
+  if (!isSupabaseLiveMode()) {
+    return { configs: local, source: 'local', error: '' };
+  }
 
   try {
     const { data, error } = await supabase.from('payment_configs').select('*');
-    if (error || !Array.isArray(data) || !data.length) return local;
+    if (error) {
+      return {
+        configs: local,
+        source: 'fallback',
+        error: formatSupabaseError(error, 'payment_configs')
+      };
+    }
+    if (!Array.isArray(data) || !data.length) {
+      return {
+        configs: local,
+        source: 'supabase',
+        error: ''
+      };
+    }
 
     const merged = createDefaultPaymentConfigs();
     for (const row of data) {
-      const id = normalizePaymentMethodKey(row.method_id);
-      if (!merged[id]) continue;
+      const rawId = String(row.method_id || '').trim().toLowerCase();
+      // Strictly ignore any legacy 'qr' row in DB so it never overwrites 'gcash'
+      if (!ALLOWED_PAYMENT_METHOD_IDS.includes(rawId)) continue;
+
       let resolvedUrl = row.qr_image_url || '';
       if (row.qr_image_path && !resolvedUrl) {
         const { data: signed } = await supabase.storage
           .from('payment-qrs')
-          .createSignedUrl(row.qr_image_path, 3600)
-          .catch(() => ({ data: null }));
+          .createSignedUrl(row.qr_image_path, 3600);
         if (signed?.signedUrl) resolvedUrl = signed.signedUrl;
       }
-      merged[id] = {
-        methodId: id,
-        displayName: getPaymentMethodMeta(id).label,
+      merged[rawId] = {
+        methodId: rawId,
+        displayName: getPaymentMethodMeta(rawId).label,
         enabled: row.enabled !== false,
         accountName: row.account_name || '',
         accountNumber: row.account_number || '',
-        instructions: row.instructions || merged[id].instructions,
+        instructions: row.instructions || merged[rawId].instructions,
         qrImagePath: row.qr_image_path || '',
         qrImageUrl: resolvedUrl,
         updatedByName: row.updated_by_name || 'Owner / Super Admin',
@@ -238,34 +255,61 @@ export async function loadPaymentConfigs() {
       };
     }
     writeLocalConfigs(merged);
-    return merged;
-  } catch {
-    return local;
+    return { configs: merged, source: 'supabase', error: '' };
+  } catch (err) {
+    return {
+      configs: local,
+      source: 'fallback',
+      error: formatSupabaseError(err, 'payment_configs')
+    };
   }
 }
 
-export async function loadPaymentConfigAuditLogs() {
+export async function loadPaymentConfigs() {
+  const { configs } = await loadPaymentConfigsWithStatus();
+  return configs;
+}
+
+export async function loadPaymentConfigAuditLogsWithStatus() {
   const local = readLocalAuditLogs();
-  if (!supabaseConfigured || !supabase) return local;
+  if (!isSupabaseLiveMode()) {
+    return { logs: local, source: 'local', error: '' };
+  }
   try {
     const { data, error } = await supabase
       .from('payment_config_audit_logs')
       .select('*')
       .order('created_at', { ascending: false })
       .limit(50);
-    if (error || !Array.isArray(data)) return local;
-    return data.map((row) => ({
+    if (error) {
+      return {
+        logs: local,
+        source: 'fallback',
+        error: formatSupabaseError(error, 'payment_config_audit_logs')
+      };
+    }
+    const logs = (data || []).map((row) => ({
       id: row.id,
-      methodId: row.method_id,
+      methodId: normalizePaymentMethodKey(row.method_id),
       action: row.action,
       changedByName: row.changed_by_name || 'Owner / Super Admin',
       previousValues: row.previous_values || {},
       newValues: row.new_values || {},
       createdAt: row.created_at
     }));
-  } catch {
-    return local;
+    return { logs, source: 'supabase', error: '' };
+  } catch (err) {
+    return {
+      logs: local,
+      source: 'fallback',
+      error: formatSupabaseError(err, 'payment_config_audit_logs')
+    };
   }
+}
+
+export async function loadPaymentConfigAuditLogs() {
+  const { logs } = await loadPaymentConfigAuditLogsWithStatus();
+  return logs;
 }
 
 export async function savePaymentConfig(methodId, updates = {}, actor = { name: 'Owner / Super Admin' }) {
@@ -288,9 +332,6 @@ export async function savePaymentConfig(methodId, updates = {}, actor = { name: 
     updatedAt: nowIso
   };
 
-  const nextMap = { ...currentMap, [id]: nextEntry };
-  writeLocalConfigs(nextMap);
-
   const auditEntry = {
     id: `PCA-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     methodId: id,
@@ -310,11 +351,10 @@ export async function savePaymentConfig(methodId, updates = {}, actor = { name: 
     },
     createdAt: nowIso
   };
-  appendLocalAuditLog(auditEntry);
 
-  if (supabaseConfigured && supabase) {
-    try {
-      await supabase.from('payment_configs').upsert({
+  if (isSupabaseLiveMode()) {
+    const { error: upsertErr } = await supabase.from('payment_configs').upsert(
+      {
         method_id: id,
         display_name: nextEntry.displayName,
         enabled: nextEntry.enabled,
@@ -325,19 +365,29 @@ export async function savePaymentConfig(methodId, updates = {}, actor = { name: 
         qr_image_url: nextEntry.qrImageUrl.startsWith('data:') ? '' : nextEntry.qrImageUrl,
         updated_by_name: nextEntry.updatedByName,
         updated_at: nowIso
-      });
-      await supabase.from('payment_config_audit_logs').insert({
-        method_id: id,
-        action: auditEntry.action,
-        changed_by_name: auditEntry.changedByName,
-        previous_values: auditEntry.previousValues,
-        new_values: auditEntry.newValues,
-        created_at: nowIso
-      });
-    } catch {
-      // Keep local cache intact if offline or unauthenticated
+      },
+      { onConflict: 'method_id' }
+    );
+    if (upsertErr) {
+      throw new Error(formatSupabaseError(upsertErr, 'payment_configs'));
+    }
+
+    const { error: auditErr } = await supabase.from('payment_config_audit_logs').insert({
+      method_id: id,
+      action: auditEntry.action,
+      changed_by_name: auditEntry.changedByName,
+      previous_values: auditEntry.previousValues,
+      new_values: auditEntry.newValues,
+      created_at: nowIso
+    });
+    if (auditErr) {
+      throw new Error(formatSupabaseError(auditErr, 'payment_config_audit_logs'));
     }
   }
+
+  const nextMap = { ...currentMap, [id]: nextEntry };
+  writeLocalConfigs(nextMap);
+  appendLocalAuditLog(auditEntry);
 
   return { configs: nextMap, entry: nextEntry, auditEntry };
 }
@@ -351,25 +401,21 @@ export async function uploadPaymentQrImage(methodId, file, actor = { name: 'Owne
   let qrImagePath = `qr-${id}-${Date.now()}.${ext}`;
   let qrImageUrl = '';
 
-  if (supabaseConfigured && supabase) {
-    try {
-      const { error: uploadErr } = await supabase.storage
-        .from('payment-qrs')
-        .upload(qrImagePath, file, { upsert: true, contentType: file.type });
-      if (!uploadErr) {
-        const { data: signed } = await supabase.storage
-          .from('payment-qrs')
-          .createSignedUrl(qrImagePath, 60 * 60 * 24 * 7);
-        if (signed?.signedUrl) {
-          qrImageUrl = signed.signedUrl;
-        }
-      }
-    } catch {
-      // Fall back to Data URL preview in local/demo mode
+  if (isSupabaseLiveMode()) {
+    const { error: uploadErr } = await supabase.storage
+      .from('payment-qrs')
+      .upload(qrImagePath, file, { upsert: true, contentType: file.type });
+    if (uploadErr) {
+      throw new Error(formatSupabaseError(uploadErr, 'storage:payment-qrs'));
     }
-  }
-
-  if (!qrImageUrl) {
+    const { data: signed, error: signErr } = await supabase.storage
+      .from('payment-qrs')
+      .createSignedUrl(qrImagePath, 60 * 60 * 24 * 7);
+    if (signErr) {
+      throw new Error(formatSupabaseError(signErr, 'storage:payment-qrs'));
+    }
+    qrImageUrl = signed?.signedUrl || '';
+  } else {
     qrImageUrl = await readFileAsDataUrl(file);
     qrImagePath = `local/${qrImagePath}`;
   }
@@ -384,8 +430,11 @@ export async function uploadPaymentQrImage(methodId, file, actor = { name: 'Owne
 export async function removePaymentQrImage(methodId, actor = { name: 'Owner / Super Admin' }) {
   const id = normalizePaymentMethodKey(methodId);
   const current = readLocalConfigs()[id];
-  if (supabaseConfigured && supabase && current?.qrImagePath && !current.qrImagePath.startsWith('local/')) {
-    await supabase.storage.from('payment-qrs').remove([current.qrImagePath]).catch(() => {});
+  if (isSupabaseLiveMode() && current?.qrImagePath && !current.qrImagePath.startsWith('local/')) {
+    const { error: removeErr } = await supabase.storage.from('payment-qrs').remove([current.qrImagePath]);
+    if (removeErr) {
+      throw new Error(formatSupabaseError(removeErr, 'storage:payment-qrs'));
+    }
   }
   return savePaymentConfig(
     id,

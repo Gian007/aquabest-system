@@ -349,7 +349,6 @@ export function buildOwnerDashboardData({
   let paymentBreakdown = {
     Cash: { recorded: 0, verified: 0, count: 0 },
     GCash: { recorded: 0, verified: 0, count: 0 },
-    QR: { recorded: 0, verified: 0, count: 0 },
     BPI: { recorded: 0, verified: 0, count: 0 },
     BDO: { recorded: 0, verified: 0, count: 0 }
   };

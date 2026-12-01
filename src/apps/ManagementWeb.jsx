@@ -193,12 +193,13 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
     try {
       const ws = await managementDataAdapter.loadWorkspace();
       applyWorkspace(ws);
-      setBackendStatus('online');
-      setBackendError('');
-      return true;
+      const nextStatus = ws.backendStatus || 'online';
+      setBackendStatus(nextStatus);
+      setBackendError(ws.backendError || '');
+      return nextStatus === 'online';
     } catch (err) {
       setBackendStatus('offline');
-      setBackendError(err.message);
+      setBackendError(err?.message || 'Supabase request failed.');
       return false;
     }
   };
@@ -206,7 +207,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
   const handleResetDemoData = () => {
     const fresh = managementDataAdapter.resetDemoData();
     applyWorkspace(fresh);
-    setNotification('Demo data reset to September–November 2026 baseline.');
+    setNotification('Demo data reset to 1-year baseline (Dec 2025 – Dec 2026).');
   };
 
   useEffect(() => {
@@ -584,7 +585,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                     verification: 'Verify delivery outcomes & proofs',
                     remittance: 'Count & verify COD cash handovers',
                     inventory: 'Bottle IDs, stock & Ayala dispensers',
-                    payments: 'Cash, GCash, QR, BPI & BDO balances',
+                    payments: 'Cash, GCash, BPI & BDO balances',
                     'payment-settings': 'Admin QR codes & station payment accounts',
                     reports: 'Revenue, expenses, net profit & PDF',
                     staff: 'Staff workload & activity',
@@ -615,9 +616,12 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
             }}
             compact
           />
-          {!isDemo && backendStatus === 'offline' && (
-            <div className="mgmt-notice" role="status">
-              <span>Reconnecting to AquaBest Supabase BaaS… {backendError ? `(${backendError})` : ''}</span>
+          {!isDemo && (backendStatus === 'offline' || backendStatus === 'degraded' || backendError) && (
+            <div className="mgmt-notice" role="alert">
+              <span>
+                {backendStatus === 'degraded' ? 'Supabase partial schema/RLS warning: ' : 'Supabase backend error: '}
+                {backendError || 'Could not reach AquaBest Supabase BaaS.'}
+              </span>
               <button type="button" className="mgmt-link" onClick={syncFromBackend}>Retry</button>
             </div>
           )}
@@ -750,11 +754,11 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
 
               <div className="mgmt-card" style={{ marginTop: 12 }}>
                 <Section title="3. Payment" />
-                <Field label="Payment Method (5 Fixed AquaBest Methods)">
+                <Field label="Payment Method (4 Fixed AquaBest Methods)">
                   <PaymentMethodSelector
                     value={sale.paymentMethod}
                     mode="pos"
-                    amount={saleTotal}
+                    amount={selectedTotal}
                     reference={sale.reference}
                     onReferenceChange={(ref) => setSaleProp('reference', ref)}
                     onChange={(methodLabel) => {
@@ -951,7 +955,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
               <Heading
                 kicker="Owner / Super Admin"
                 title="Payment Settings"
-                subtitle="Manage official AquaBest QR images and account details for Cash, GCash, QR, BPI, and BDO."
+                subtitle="Manage official AquaBest QR images and account details for Cash, GCash, BPI, and BDO."
               />
               <AdminPaymentSettings
                 isOwner={isOwner}
@@ -963,7 +967,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
 
           {page === 'payments' && (
             <>
-              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, QR, BPI, and BDO collections separately from fulfillment." />
+              <Heading kicker="Multi-channel collections" title="Payments" subtitle="Track Cash, GCash, BPI, and BDO collections separately from fulfillment." />
               <div className="mgmt-stats">
                 <Stat label="Paid Total" value={formatMoney(revenue)} Icon={PesoIcon} />
                 <Stat label="Outstanding" value={formatMoney(unpaid)} Icon={FiClock} />
@@ -1019,7 +1023,7 @@ export default function ManagementWeb({ role = 'manager', onLogout }) {
                           collections: 'Trips, stops & collected gallons',
                           remittance: 'Verify COD cash handovers',
                           inventory: 'Unique Bottle IDs, stock & dispensers',
-                          payments: 'Cash, GCash, QR, BPI & BDO balances',
+                          payments: 'Cash, GCash, BPI & BDO balances',
                           reports: 'Sales, expenses, net profit & PDF',
                           staff: 'Personnel workload & history'
                         })[id]}

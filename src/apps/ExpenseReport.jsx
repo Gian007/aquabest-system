@@ -3,6 +3,7 @@ import { FiPlus, FiEdit2, FiCheck, FiX, FiFileText } from 'react-icons/fi';
 import { formatMoney } from '../data/managerDemo.js';
 import { getTodayLocalStr } from '../utils/dateUtils.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
+import { formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 
 const categories = [
   'Rent',
@@ -17,7 +18,7 @@ const categories = [
   'Other'
 ];
 const paymentStatuses = ['Paid', 'Unpaid'];
-const paymentMethods = ['Cash', 'GCash', 'QR', 'BPI', 'BDO'];
+const paymentMethods = ['Cash', 'GCash', 'BPI', 'BDO'];
 
 export default function ExpenseReport({ expenses = [], setExpenses, onEvent = () => {}, defaultDate }) {
   const [open, setOpen] = useState(false);
@@ -53,8 +54,8 @@ export default function ExpenseReport({ expenses = [], setExpenses, onEvent = ()
       amount: String(e.amount || ''),
       date: e.date || getTodayLocalStr(),
       paymentStatus: e.paymentStatus || '',
-      paymentMethod: e.paymentMethod || '',
-      reference: e.reference || ''
+      paymentMethod: e.paymentMethod ? formatPaymentMethodLabel(e.paymentMethod) : '',
+      reference: e.reference || e.receiptReference || ''
     });
     setOpen(true);
     setVoidConfirmId(null);
@@ -87,27 +88,19 @@ export default function ExpenseReport({ expenses = [], setExpenses, onEvent = ()
       try {
         const res = await managementDataAdapter.updateExpense(editing, { ...form, amount });
         setExpenses(old => old.map(x => (x.id === editing ? res.expense : x)));
-        onEvent(managementDataAdapter.isDemo ? `Updated demo expense in this browser: ${form.description}` : `Updated expense in SQLite: ${form.description}`);
-      } catch {
-        setExpenses(old => old.map(x => (x.id === editing ? { ...x, ...form, amount } : x)));
-        onEvent(`Updated expense locally: ${form.description}`);
+        onEvent(managementDataAdapter.isDemo ? `Updated demo expense in this browser: ${form.description}` : `Updated expense in Supabase: ${form.description}`);
+      } catch (err) {
+        onEvent(`Failed to update expense: ${err?.message || 'Supabase error'}`);
+        return;
       }
     } else {
       try {
         const res = await managementDataAdapter.createExpense({ ...form, amount });
         setExpenses(old => [res.expense, ...old]);
-        onEvent(managementDataAdapter.isDemo ? `Recorded demo expense in this browser: ${form.description} (${formatMoney(amount)})` : `Recorded expense in SQLite: ${form.description} (${formatMoney(amount)})`);
-      } catch {
-        setExpenses(old => [
-          {
-            ...form,
-            id: `EXP-${Date.now()}`,
-            amount,
-            active: true
-          },
-          ...old
-        ]);
-        onEvent(`Recorded expense locally: ${form.description} (${formatMoney(amount)})`);
+        onEvent(managementDataAdapter.isDemo ? `Recorded demo expense in this browser: ${form.description} (${formatMoney(amount)})` : `Recorded expense in Supabase: ${form.description} (${formatMoney(amount)})`);
+      } catch (err) {
+        onEvent(`Failed to save expense: ${err?.message || 'Supabase error'}`);
+        return;
       }
     }
 
@@ -128,10 +121,9 @@ export default function ExpenseReport({ expenses = [], setExpenses, onEvent = ()
     try {
       await managementDataAdapter.updateExpense(e.id, { active: false });
       setExpenses(old => old.map(x => (x.id === e.id ? { ...x, active: false } : x)));
-      onEvent(managementDataAdapter.isDemo ? `Voided demo expense in this browser: ${e.description}` : `Voided expense in SQLite: ${e.description}`);
-    } catch {
-      setExpenses(old => old.map(x => (x.id === e.id ? { ...x, active: false } : x)));
-      onEvent(`Voided expense locally: ${e.description}`);
+      onEvent(managementDataAdapter.isDemo ? `Voided demo expense in this browser: ${e.description}` : `Voided expense in Supabase: ${e.description}`);
+    } catch (err) {
+      onEvent(`Failed to void expense: ${err?.message || 'Supabase error'}`);
     }
     setVoidConfirmId(null);
   };

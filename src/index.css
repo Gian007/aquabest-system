@@ -2124,7 +2124,7 @@ html[data-theme="dark"] .owner-state.active { background: rgba(46, 160, 67, 0.15
 .ab-spin { animation: abSpin 900ms linear infinite; }
 
 /* ==========================================================================
-   Phase 4: Fixed 5-Method Payment Card Grid, QR Bottom Sheet & Admin Settings
+   Phase 4: Fixed 4-Method Payment Card Grid (2x2), QR Bottom Sheet & Admin Settings
    ========================================================================== */
 .ab-pay-selector {
   display: flex;
@@ -2150,9 +2150,6 @@ html[data-theme="dark"] .owner-state.active { background: rgba(46, 160, 67, 0.15
   text-align: left;
   cursor: pointer;
   transition: border-color 160ms ease, background 160ms ease, box-shadow 160ms ease, transform 120ms ease;
-}
-.ab-pay-card.is-cash {
-  grid-column: 1 / -1;
 }
 .ab-pay-card:hover:not(:disabled) {
   border-color: var(--pay-brand, #1666d5);

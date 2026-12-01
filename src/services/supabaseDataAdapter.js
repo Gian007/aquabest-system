@@ -1,16 +1,30 @@
 // Supabase PostgreSQL + Storage Data Adapter for AquaBest
-// Connects directly to Supabase BaaS with idempotent Offline Outbox merging.
+// Connects directly to Supabase BaaS with idempotent Offline Outbox merging
+// and explicit error surfacing (never silently masks live backend or RLS failures).
 
-import { supabase, supabaseConfigured } from './supabaseClient.js';
-import { getCatalogUnitPrice, INITIAL_LENT_ASSETS } from '../data/managerDemo.js';
+import { formatSupabaseError, supabase, supabaseConfigured } from './supabaseClient.js';
+import { getCatalogUnitPrice } from '../data/managerDemo.js';
 import {
   buildPaymentSnapshot,
   getPaymentMethodMeta,
   isDigitalPaymentMethod,
-  loadPaymentConfigs,
+  loadPaymentConfigsWithStatus,
   normalizePaymentMethodKey
 } from './paymentConfigService.js';
 import { makeClientEventId } from './offlineOutbox.js';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const isUuid = (val) => UUID_RE.test(String(val || '').trim());
+
+function normalizeOwnership(rawOwnership = 'own', rawArrangement = 'refill') {
+  if (rawOwnership === 'own' || rawOwnership === 'lent' || rawOwnership === 'sold') {
+    return rawOwnership;
+  }
+  if (rawOwnership === 'store') {
+    return rawArrangement === 'purchase' ? 'sold' : 'lent';
+  }
+  return 'own';
+}
 
 function mapOrderRowToUi(row, itemsByOrderId = new Map()) {
   const methodKey = normalizePaymentMethodKey(row.payment_method);
@@ -19,6 +33,7 @@ function mapOrderRowToUi(row, itemsByOrderId = new Map()) {
   return {
     id: row.id,
     orderNumber: row.order_number || row.id,
+    customerId: row.customer_id || null,
     customer: row.customer_name || 'Walk-in Customer',
     gallonLabel: row.gallon_label || '',
     source: row.source || 'Walk-in',
@@ -71,6 +86,7 @@ function mapExpenseRowToUi(row) {
     paymentStatus: row.payment_status || 'Paid',
     vendor: row.vendor || '',
     receiptReference: row.receipt_reference || '',
+    reference: row.receipt_reference || '',
     active: row.active !== false,
     date: row.business_date || String(row.created_at || '').slice(0, 10),
     createdAt: row.created_at
@@ -102,12 +118,40 @@ function dataUrlToBlob(dataUrl) {
   return new Blob([bytes], { type: mime });
 }
 
+async function resolveAuthenticatedCustomerId(explicitId = null) {
+  if (isUuid(explicitId)) return explicitId;
+  if (!supabase) return null;
+  const { data: sessionData } = await supabase.auth.getSession();
+  const userId = sessionData?.session?.user?.id;
+  if (!userId) return null;
+  const { data } = await supabase
+    .from('customers')
+    .select('id')
+    .eq('auth_user_id', userId)
+    .maybeSingle();
+  return data?.id && isUuid(data.id) ? data.id : null;
+}
+
+async function fetchAllRows(table, { orderBy = null, ascending = false, pageSize = 1000, maxRows = 5000 } = {}) {
+  const rows = [];
+  for (let offset = 0; offset < maxRows; offset += pageSize) {
+    let query = supabase.from(table).select('*');
+    if (orderBy) query = query.order(orderBy, { ascending });
+    const { data, error } = await query.range(offset, offset + pageSize - 1);
+    if (error) return { data: rows, error };
+    const batch = Array.isArray(data) ? data : [];
+    rows.push(...batch);
+    if (batch.length < pageSize) break;
+  }
+  return { data: rows, error: null };
+}
+
 export const supabaseDataAdapter = {
   isConfigured: supabaseConfigured,
 
-  async loadWorkspace(fallbackDataset) {
+  async loadWorkspace(fallbackDataset = {}) {
     if (!supabaseConfigured || !supabase) {
-      throw new Error('Supabase is not configured.');
+      throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in .env.');
     }
 
     const [
@@ -119,21 +163,38 @@ export const supabaseDataAdapter = {
       assetsRes,
       tripsRes,
       employeesRes,
-      paymentConfigs
+      paymentCfgStatus
     ] = await Promise.all([
-      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(500),
-      supabase.from('order_items').select('*').limit(1500),
-      supabase.from('expenses').select('*').order('business_date', { ascending: false }).limit(500),
+      fetchAllRows('orders', { orderBy: 'created_at', ascending: false, maxRows: 5000 }),
+      fetchAllRows('order_items', { maxRows: 8000 }),
+      fetchAllRows('expenses', { orderBy: 'business_date', ascending: false, maxRows: 2000 }),
       supabase.from('inventory').select('*'),
-      supabase.from('inventory_movements').select('*').order('created_at', { ascending: false }).limit(300),
-      supabase.from('lent_assets').select('*').order('updated_at', { ascending: false }).limit(300),
-      supabase.from('delivery_trips').select('*').order('started_at', { ascending: false }).limit(100),
+      fetchAllRows('inventory_movements', { orderBy: 'created_at', ascending: false, maxRows: 2000 }),
+      fetchAllRows('lent_assets', { orderBy: 'updated_at', ascending: false, maxRows: 1000 }),
+      supabase.from('delivery_trips').select('*').order('started_at', { ascending: false }).limit(200),
       supabase.from('employees').select('*'),
-      loadPaymentConfigs()
+      loadPaymentConfigsWithStatus()
     ]);
 
     if (ordersRes.error) {
-      throw new Error(ordersRes.error.message || 'Could not query Supabase orders table.');
+      throw new Error(formatSupabaseError(ordersRes.error, 'orders'));
+    }
+
+    const tableErrors = [];
+    const secondaryChecks = [
+      ['order_items', itemsRes.error],
+      ['expenses', expensesRes.error],
+      ['inventory', inventoryRes.error],
+      ['inventory_movements', movementsRes.error],
+      ['lent_assets', assetsRes.error],
+      ['delivery_trips', tripsRes.error],
+      ['employees', employeesRes.error]
+    ];
+    for (const [table, err] of secondaryChecks) {
+      if (err) tableErrors.push(formatSupabaseError(err, table));
+    }
+    if (paymentCfgStatus.error) {
+      tableErrors.push(paymentCfgStatus.error);
     }
 
     const itemsByOrder = new Map();
@@ -163,9 +224,7 @@ export const supabaseDataAdapter = {
       date: m.business_date,
       time: m.created_at
     }));
-    const lentAssets = (assetsRes.data || []).length
-      ? assetsRes.data.map(mapLentAssetRowToUi)
-      : INITIAL_LENT_ASSETS;
+    const lentAssets = (assetsRes.data || []).map(mapLentAssetRowToUi);
     const trips = (tripsRes.data || []).map((t) => ({
       id: t.id,
       orderId: t.id,
@@ -182,21 +241,20 @@ export const supabaseDataAdapter = {
       collectedCash: Math.round((Number(t.collected_cash_cents) || 0) / 100),
       remittance: t.remittance_status || 'Pending'
     }));
-    const employees = (employeesRes.data || []).length
-      ? employeesRes.data.map((e) => ({
-          id: e.employee_code || e.id,
-          name: e.full_name,
-          role: e.role,
-          status: e.status === 'active' ? 'Active' : 'Inactive',
-          phone: e.phone || '',
-          email: e.email || ''
-        }))
-      : fallbackDataset.employees || [];
+    const employees = (employeesRes.data || []).map((e) => ({
+      id: e.employee_code || e.id,
+      name: e.full_name,
+      role: e.role || e.primary_role || 'staff',
+      status: e.status === 'active' || e.active === true ? 'Active' : 'Inactive',
+      phone: e.phone || '',
+      email: e.email || ''
+    }));
 
     return {
       mode: 'supabase',
-      backendStatus: 'online',
-      backendError: '',
+      backendStatus: tableErrors.length ? 'degraded' : 'online',
+      backendError: tableErrors.join(' | '),
+      tableErrors,
       metadata: { name: 'AquaBest Supabase BaaS', synthetic: false },
       demoAsOf: new Date().toLocaleDateString('en-CA'),
       operationalSettings: fallbackDataset.operational_settings,
@@ -209,9 +267,32 @@ export const supabaseDataAdapter = {
       stockLog,
       containerMovements: [],
       trips,
-      paymentConfigs,
+      paymentConfigs: paymentCfgStatus.configs,
       notifications: []
     };
+  },
+
+  async loadCustomerOrders() {
+    if (!supabaseConfigured || !supabase) {
+      throw new Error('Supabase is not configured.');
+    }
+    const [ordersRes, itemsRes] = await Promise.all([
+      supabase.from('orders').select('*').order('created_at', { ascending: false }).limit(200),
+      supabase.from('order_items').select('*').limit(1000)
+    ]);
+    if (ordersRes.error) {
+      throw new Error(formatSupabaseError(ordersRes.error, 'orders'));
+    }
+    if (itemsRes.error) {
+      throw new Error(formatSupabaseError(itemsRes.error, 'order_items'));
+    }
+    const itemsByOrder = new Map();
+    for (const it of itemsRes.data || []) {
+      const list = itemsByOrder.get(it.order_id) || [];
+      list.push(it);
+      itemsByOrder.set(it.order_id, list);
+    }
+    return (ordersRes.data || []).map((row) => mapOrderRowToUi(row, itemsByOrder));
   },
 
   async createOrder(payload) {
@@ -222,8 +303,8 @@ export const supabaseDataAdapter = {
     const source = payload.source || 'Walk-in';
     const isWalkIn = source === 'Walk-in';
     const service = isWalkIn ? 'Walk-in' : (payload.service || 'Delivery');
-    const ownership = payload.ownership || 'own';
-    const isStoreStock = ownership === 'lent' || ownership === 'sold' || ownership === 'store';
+    const ownership = normalizeOwnership(payload.ownership, payload.arrangement);
+    const isStoreStock = ownership === 'lent' || ownership === 'sold';
     const arrangement = ownership === 'sold'
       ? 'purchase'
       : ownership === 'lent'
@@ -241,6 +322,7 @@ export const supabaseDataAdapter = {
     const status = isWalkIn ? 'Completed' : (payload.status || 'Pending Confirmation');
     const deliveryFee = isWalkIn ? 0 : Math.max(0, Number(payload.deliveryFee || 0) || 0);
     const businessDate = payload.date || new Date().toLocaleDateString('en-CA');
+    const customerId = await resolveAuthenticatedCustomerId(payload.customerId || payload.customer_id);
 
     const items = (payload.items || []).map((it) => {
       const unitPrice = getCatalogUnitPrice(it.sizeId, ownership, arrangement);
@@ -261,6 +343,7 @@ export const supabaseDataAdapter = {
     const orderRow = {
       id,
       order_number: id,
+      ...(customerId ? { customer_id: customerId } : {}),
       customer_name: String(payload.customer || '').trim() || 'Walk-in Customer',
       gallon_label: String(payload.gallonLabel || payload.gallon_label || '').trim() || (isWalkIn ? 'Walk-in Counter' : ''),
       source,
@@ -285,10 +368,10 @@ export const supabaseDataAdapter = {
     };
 
     const { error: orderErr } = await supabase.from('orders').insert(orderRow);
-    if (orderErr) throw new Error(orderErr.message || 'Could not save order to Supabase.');
+    if (orderErr) throw new Error(formatSupabaseError(orderErr, 'orders'));
 
     if (items.length) {
-      await supabase.from('order_items').insert(
+      const { error: itemsErr } = await supabase.from('order_items').insert(
         items.map((it) => ({
           order_id: id,
           product_id: it.sizeId,
@@ -299,9 +382,10 @@ export const supabaseDataAdapter = {
           arrangement: it.arrangement
         }))
       );
+      if (itemsErr) throw new Error(formatSupabaseError(itemsErr, 'order_items'));
     }
 
-    await supabase.from('payments').insert({
+    const { error: payErr } = await supabase.from('payments').insert({
       order_id: id,
       payment_method: methodKey,
       amount_cents: totalCents,
@@ -310,11 +394,27 @@ export const supabaseDataAdapter = {
       account_name_snapshot: paymentSnapshot.accountName,
       account_number_snapshot: paymentSnapshot.accountNumber,
       client_event_id: makeClientEventId('pay', id)
-    }).catch(() => {});
+    });
+    if (payErr) throw new Error(formatSupabaseError(payErr, 'payments'));
 
     if (isStoreStock && items.length) {
       for (const it of items) {
-        await supabase.from('inventory_movements').insert({
+        const { data: invRow, error: invReadErr } = await supabase
+          .from('inventory')
+          .select('quantity')
+          .eq('id', it.sizeId)
+          .maybeSingle();
+        if (invReadErr) throw new Error(formatSupabaseError(invReadErr, 'inventory'));
+        if (invRow) {
+          const nextQty = Math.max(0, (Number(invRow.quantity) || 0) - it.quantity);
+          const { error: invUpdateErr } = await supabase
+            .from('inventory')
+            .update({ quantity: nextQty, updated_at: nowIso })
+            .eq('id', it.sizeId);
+          if (invUpdateErr) throw new Error(formatSupabaseError(invUpdateErr, 'inventory'));
+        }
+
+        const { error: movErr } = await supabase.from('inventory_movements').insert({
           id: `${id}-${it.sizeId}`,
           product_id: it.sizeId,
           movement_type: 'OUT',
@@ -323,7 +423,25 @@ export const supabaseDataAdapter = {
           order_id: id,
           automatic: true,
           business_date: businessDate
-        }).catch(() => {});
+        });
+        if (movErr) throw new Error(formatSupabaseError(movErr, 'inventory_movements'));
+      }
+
+      if (arrangement === 'returnable') {
+        const totalLentQty = items.reduce((n, i) => n + i.quantity, 0);
+        const { error: lentErr } = await supabase.from('lent_assets').insert({
+          id: `GAL-${String(Date.now()).slice(-5)}`,
+          asset_type: 'Store-Owned Gallon',
+          model: '5-Gallon Container (Lent)',
+          ...(customerId ? { customer_id: customerId } : {}),
+          customer_name: orderRow.customer_name,
+          gallon_label: orderRow.gallon_label || orderRow.customer_name,
+          quantity: totalLentQty,
+          status: 'With Customer',
+          notes: `Issued via order ${id}`,
+          updated_at: nowIso
+        });
+        if (lentErr) throw new Error(formatSupabaseError(lentErr, 'lent_assets'));
       }
     }
 
@@ -362,8 +480,24 @@ export const supabaseDataAdapter = {
       .select()
       .maybeSingle();
 
-    if (error) throw new Error(error.message || 'Could not update order in Supabase.');
-    return { order: data ? mapOrderRowToUi(data) : { id, ...patch } };
+    if (error) throw new Error(formatSupabaseError(error, 'orders'));
+    if (!data) {
+      throw new Error(`[orders] Update affected 0 rows for ${id} (order not found or blocked by RLS policy).`);
+    }
+
+    if (patch.paymentStatus !== undefined) {
+      const paymentUpdate = {
+        status: patch.paymentStatus,
+        ...(patch.paymentStatus === 'Paid' ? { verified_at: nowIso } : {})
+      };
+      const { error: payUpdateErr } = await supabase
+        .from('payments')
+        .update(paymentUpdate)
+        .eq('order_id', id);
+      if (payUpdateErr) throw new Error(formatSupabaseError(payUpdateErr, 'payments'));
+    }
+
+    return { order: mapOrderRowToUi(data) };
   },
 
   async syncOfflineTaskCompletion(event) {
@@ -371,11 +505,14 @@ export const supabaseDataAdapter = {
 
     // Check idempotency in audit_logs so a replayed event never duplicates work
     if (event.client_event_id) {
-      const { data: existingAudit } = await supabase
+      const { data: existingAudit, error: auditCheckErr } = await supabase
         .from('audit_logs')
         .select('id')
         .eq('client_event_id', event.client_event_id)
         .maybeSingle();
+      if (auditCheckErr) {
+        throw new Error(formatSupabaseError(auditCheckErr, 'audit_logs'));
+      }
       if (existingAudit) {
         return { deduplicated: true };
       }
@@ -389,7 +526,10 @@ export const supabaseDataAdapter = {
         const { error: uploadErr } = await supabase.storage
           .from('delivery-proofs')
           .upload(proofPath, blob, { upsert: true, contentType: blob.type || 'image/jpeg' });
-        if (!uploadErr) uploadedProofPath = proofPath;
+        if (uploadErr) {
+          throw new Error(formatSupabaseError(uploadErr, 'storage:delivery-proofs'));
+        }
+        uploadedProofPath = proofPath;
       }
     }
 
@@ -399,7 +539,7 @@ export const supabaseDataAdapter = {
     };
     await this.updateOrder(event.orderId, patch);
 
-    await supabase.from('audit_logs').insert({
+    const { error: auditErr } = await supabase.from('audit_logs').insert({
       actor_name: event.actorName || 'Staff Member',
       actor_role: 'staff',
       entity_type: 'order',
@@ -412,6 +552,9 @@ export const supabaseDataAdapter = {
       },
       client_event_id: event.client_event_id
     });
+    if (auditErr && auditErr.code !== '23505') {
+      throw new Error(formatSupabaseError(auditErr, 'audit_logs'));
+    }
 
     return { deduplicated: false, uploadedProofPath };
   },
@@ -423,9 +566,24 @@ export const supabaseDataAdapter = {
     const movementId = `MAN-${Date.now()}`;
     const businessDate = new Date().toLocaleDateString('en-CA');
 
-    const { data: invRow } = await supabase.from('inventory').select('quantity').eq('id', productId).maybeSingle();
-    const nextQty = Math.max(0, (Number(invRow?.quantity) || 0) + (type === 'IN' ? qty : -qty));
-    await supabase.from('inventory').update({ quantity: nextQty, updated_at: nowIso }).eq('id', productId);
+    const { data: invRow, error: invReadErr } = await supabase
+      .from('inventory')
+      .select('quantity')
+      .eq('id', productId)
+      .maybeSingle();
+    if (invReadErr) throw new Error(formatSupabaseError(invReadErr, 'inventory'));
+    if (!invRow) throw new Error(`[inventory] Product '${productId}' was not found in Supabase inventory table.`);
+
+    const nextQty =
+      type === 'ADJUST'
+        ? Math.max(0, qty)
+        : Math.max(0, (Number(invRow.quantity) || 0) + (type === 'IN' ? qty : -qty));
+
+    const { error: invUpdateErr } = await supabase
+      .from('inventory')
+      .update({ quantity: nextQty, updated_at: nowIso })
+      .eq('id', productId);
+    if (invUpdateErr) throw new Error(formatSupabaseError(invUpdateErr, 'inventory'));
 
     const { error } = await supabase.from('inventory_movements').insert({
       id: movementId,
@@ -437,7 +595,7 @@ export const supabaseDataAdapter = {
       business_date: businessDate,
       created_at: nowIso
     });
-    if (error) throw new Error(error.message || 'Could not record stock movement.');
+    if (error) throw new Error(formatSupabaseError(error, 'inventory_movements'));
     return {
       movement: { id: movementId, productId, type, quantity: qty, reason, orderId: null, automatic: false, date: businessDate, time: nowIso }
     };
@@ -458,7 +616,7 @@ export const supabaseDataAdapter = {
       updated_at: new Date().toISOString()
     };
     const { error } = await supabase.from('lent_assets').insert(row);
-    if (error) throw new Error(error.message || 'Could not save lent asset.');
+    if (error) throw new Error(formatSupabaseError(error, 'lent_assets'));
     return { asset: mapLentAssetRowToUi(row) };
   },
 
@@ -471,8 +629,11 @@ export const supabaseDataAdapter = {
     if (patch.gallonLabel !== undefined) dbPatch.gallon_label = patch.gallonLabel;
 
     const { data, error } = await supabase.from('lent_assets').update(dbPatch).eq('id', id).select().maybeSingle();
-    if (error) throw new Error(error.message || 'Could not update lent asset.');
-    return { asset: data ? mapLentAssetRowToUi(data) : { id, ...patch } };
+    if (error) throw new Error(formatSupabaseError(error, 'lent_assets'));
+    if (!data) {
+      throw new Error(`[lent_assets] Update affected 0 rows for ${id} (record not found or blocked by RLS policy).`);
+    }
+    return { asset: mapLentAssetRowToUi(data) };
   },
 
   async createExpense(payload) {
@@ -487,12 +648,12 @@ export const supabaseDataAdapter = {
       payment_method: methodKey,
       payment_status: payload.paymentStatus || 'Paid',
       vendor: payload.vendor || '',
-      receipt_reference: payload.receiptReference || '',
+      receipt_reference: payload.receiptReference ?? payload.reference ?? '',
       active: true,
       business_date: payload.date || new Date().toLocaleDateString('en-CA')
     };
     const { error } = await supabase.from('expenses').insert(row);
-    if (error) throw new Error(error.message || 'Could not save expense.');
+    if (error) throw new Error(formatSupabaseError(error, 'expenses'));
     return { expense: mapExpenseRowToUi(row) };
   },
 
@@ -505,9 +666,16 @@ export const supabaseDataAdapter = {
     if (patch.amount !== undefined) dbPatch.amount_cents = Math.round(Number(patch.amount) * 100);
     if (patch.description !== undefined) dbPatch.description = patch.description;
     if (patch.category !== undefined) dbPatch.category = patch.category;
+    if (patch.date !== undefined) dbPatch.business_date = patch.date;
+    if (patch.receiptReference !== undefined || patch.reference !== undefined) {
+      dbPatch.receipt_reference = String(patch.receiptReference ?? patch.reference ?? '').trim();
+    }
 
     const { data, error } = await supabase.from('expenses').update(dbPatch).eq('id', id).select().maybeSingle();
-    if (error) throw new Error(error.message || 'Could not update expense.');
-    return { expense: data ? mapExpenseRowToUi(data) : { id, ...patch } };
+    if (error) throw new Error(formatSupabaseError(error, 'expenses'));
+    if (!data) {
+      throw new Error(`[expenses] Update affected 0 rows for ${id} (record not found or blocked by RLS policy).`);
+    }
+    return { expense: mapExpenseRowToUi(data) };
   }
 };

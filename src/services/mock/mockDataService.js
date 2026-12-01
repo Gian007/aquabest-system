@@ -97,7 +97,7 @@ export const mockDataService = {
         });
     },
     async submitPaymentProof({ order_id, method, reference }) {
-        assert(['gcash', 'qr', 'bpi', 'bdo'].includes(method), 'Use GCash, QR, BPI, or BDO');
+        assert(['gcash', 'bpi', 'bdo'].includes(method), 'Use GCash, BPI, or BDO');
         assert(typeof reference === 'string' && reference.trim(), 'Reference required');
         return transact(db => {
             const order = db.orders.find(o => o.id === order_id); assert(order, 'Order not found');

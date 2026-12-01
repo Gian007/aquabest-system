@@ -93,35 +93,6 @@ export function GcashIcon({ size = 24, className = '', color = '#007DFE', ...pro
   );
 }
 
-export function QrPaymentIcon({ size = 24, className = '', color = '#0284C7', ...props }) {
-  return (
-    <svg
-      xmlns="http://www.w3.org/2000/svg"
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      stroke="currentColor"
-      className={className}
-      aria-hidden="true"
-      style={{ display: 'inline-block', flexShrink: 0, color }}
-      {...props}
-    >
-      <rect x="7" y="7" width="13" height="13" rx="2.5" strokeWidth="3" />
-      <rect x="11.5" y="11.5" width="4" height="4" rx="0.8" fill="currentColor" stroke="none" />
-      <rect x="28" y="7" width="13" height="13" rx="2.5" strokeWidth="3" />
-      <rect x="32.5" y="11.5" width="4" height="4" rx="0.8" fill="currentColor" stroke="none" />
-      <rect x="7" y="28" width="13" height="13" rx="2.5" strokeWidth="3" />
-      <rect x="11.5" y="32.5" width="4" height="4" rx="0.8" fill="currentColor" stroke="none" />
-      <path
-        d="M28 28h5v5h-5zm8 0h5v5h-5zm-8 8h5v5h-5zm8 2h5v3h-5z"
-        fill="currentColor"
-        stroke="none"
-      />
-    </svg>
-  );
-}
-
 export function BpiIcon({ size = 24, className = '', color = '#B11116', ...props }) {
   return (
     <svg
@@ -213,7 +184,6 @@ export function PaymentMethodIcon({ method = 'cash', size = 22, className = '', 
   const color = useBrandColor ? meta.brandColor : 'currentColor';
 
   if (key === 'gcash') return <GcashIcon size={size} className={className} color={color} />;
-  if (key === 'qr') return <QrPaymentIcon size={size} className={className} color={color} />;
   if (key === 'bpi') return <BpiIcon size={size} className={className} color={color} />;
   if (key === 'bdo') return <BdoIcon size={size} className={className} color={color} accentColor="#FDB913" />;
   return <PesoCashCoinIcon size={size} className={className} color={color} />;

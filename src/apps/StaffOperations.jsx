@@ -239,6 +239,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
     const syncFromApi = async () => {
       try {
         const ws = await managementDataAdapter.loadWorkspace();
+        if (ws?.backendError) {
+          setNotice((prev) => prev || `Supabase sync notice: ${ws.backendError}`);
+        }
         if (Array.isArray(ws?.lentAssets)) setLentAssets(ws.lentAssets);
         if (!Array.isArray(ws?.orders)) return;
         setOrders((prev) => {
@@ -257,7 +260,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
             else if (o.status === 'Out for Delivery') stage = 'out';
             else if (o.status === 'Ready') stage = isPickup ? 'pickup' : 'ready';
             else if (o.status === 'Preparing') stage = 'refilling';
-            else if (collectionRequired && ['Pending Confirmation', 'Confirmed'].includes(o.status)) stage = 'collection';
+            else if (collectionRequired && ['Pending Confirmation', 'Confirmed'].includes(o.status) && !(Number(o.actualEmptiesCollected) > 0)) stage = 'collection';
             else stage = 'pending';
 
             // Preserve in-progress local sub-stages while server status still matches
@@ -650,7 +653,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
     if (!valid.length) return;
     update(valid, { stage: 'collectionClaimed', claimedBy: currentStaffId, collectedBy: currentStaffId, collectionClaimedAt: now() }, `${valid.length} collection task(s) added to My Tasks.`);
     if (isApiMode) {
-      valid.forEach((oid) => managementDataAdapter.updateOrder(oid, { status: 'Confirmed', assigned: currentStaffId }).catch(() => {}));
+      valid.forEach((oid) =>
+        managementDataAdapter.updateOrder(oid, { status: 'Confirmed', assigned: currentStaffId }).catch((err) => {
+          setNotice(`Could not sync collection claim ${oid}: ${err?.message || 'Supabase error'}`);
+        })
+      );
     }
     setSelectedCollection([]);
   };
@@ -671,28 +678,40 @@ export default function StaffOperations({ onLogout, staffSession }) {
       return;
     }
     if (collectionForm.mode === 'site') {
-      update([o.id], { stage: 'collectionTransit', collectedQty: qtyVal, containerCondition: collectionCondition, collectedAt: now() }, online ? 'Empty containers collected. Return them to Milan Residenze station.' : 'Empty containers collected offline — queued for auto-sync on reconnect.');
-      await managementDataAdapter.completeMyTaskWithOfflineSupport({
+      const syncRes = await managementDataAdapter.completeMyTaskWithOfflineSupport({
         client_event_id: makeClientEventId('collect-site', o.id),
         type: 'collection_site',
         orderId: o.id,
         actorName: staffSession?.label || currentStaffId,
         action: 'collection_site_confirmed',
         patch: { status: 'Confirmed', actualEmptiesCollected: qtyVal, assigned: currentStaffId }
-      }).catch(() => {});
+      });
+      update(
+        [o.id],
+        { stage: 'collectionTransit', collectedQty: qtyVal, containerCondition: collectionCondition, collectedAt: now() },
+        syncRes?.queued
+          ? `Empty containers collected — queued for sync${syncRes.error ? ` (${syncRes.error})` : ' on reconnect'}.`
+          : 'Empty containers collected. Return them to Milan Residenze station.'
+      );
     } else if (qtyVal !== Number(o.collectedQty)) {
       setCollectionError('Station received quantity must match the collected quantity.');
       return;
     } else {
-      update([o.id], { stage: 'pending', claimedBy: null, receivedAtStation: now(), stationReceivedQty: qtyVal, containerCondition: collectionCondition }, online ? 'Customer-owned containers received at station. Moved to Refill Queue.' : 'Station receipt recorded offline — queued for auto-sync on reconnect.');
-      await managementDataAdapter.completeMyTaskWithOfflineSupport({
+      const syncRes = await managementDataAdapter.completeMyTaskWithOfflineSupport({
         client_event_id: makeClientEventId('collect-station', o.id),
         type: 'collection_station',
         orderId: o.id,
         actorName: staffSession?.label || currentStaffId,
         action: 'collection_station_received',
-        patch: { status: 'Preparing', actualEmptiesCollected: qtyVal, assigned: 'Unassigned' }
-      }).catch(() => {});
+        patch: { status: 'Confirmed', actualEmptiesCollected: qtyVal, assigned: 'Unassigned' }
+      });
+      update(
+        [o.id],
+        { stage: 'pending', claimedBy: null, receivedAtStation: now(), stationReceivedQty: qtyVal, containerCondition: collectionCondition },
+        syncRes?.queued
+          ? `Station receipt recorded — queued for sync${syncRes.error ? ` (${syncRes.error})` : ' on reconnect'}.`
+          : 'Customer-owned containers received at station. Moved to Refill Queue.'
+      );
     }
     setCollectionForm(null);
     setCollectionError('');
@@ -714,7 +733,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
       });
     }
     if (isApiMode) {
-      managementDataAdapter.updateOrder(id, { status: 'Preparing', assigned: currentStaffId }).catch(() => {});
+      managementDataAdapter.updateOrder(id, { status: 'Preparing', assigned: currentStaffId }).catch((err) => {
+        setNotice(`Could not sync refill claim ${id}: ${err?.message || 'Supabase error'}`);
+      });
     }
   };
   const completeRefill = async (id) => {
@@ -730,12 +751,12 @@ export default function StaffOperations({ onLogout, staffSession }) {
       actorName: staffSession?.label || currentStaffId,
       action: 'refill_completed',
       patch: { status: 'Ready', assigned: currentStaffId }
-    }).catch(() => ({ queued: !online }));
+    });
     update(
       [id],
       { stage: o.service === 'Pickup' ? 'pickup' : 'ready', claimedBy: null, refilledBy: currentStaffId, refillCompletedAt: now(), refillCompletedAtISO: new Date().toISOString() },
       res?.queued
-        ? `Refill ${id} completed offline — queued for auto-merge on reconnect.`
+        ? `Refill ${id} queued for auto-merge${res.error ? ` (${res.error})` : ' on reconnect'}.`
         : `Refill completed. Order moved to ${o.service === 'Pickup' ? 'Pickup' : 'Delivery'} queue.`
     );
   };
@@ -748,7 +769,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
     if (!valid.length) return;
     update(valid, { stage: 'delivery', claimedBy: currentStaffId, deliveryClaimedAt: now() }, `${valid.length} delivery order(s) added to My Tasks.`);
     if (isApiMode) {
-      valid.forEach((oid) => managementDataAdapter.updateOrder(oid, { status: 'Ready', assigned: currentStaffId }).catch(() => {}));
+      valid.forEach((oid) =>
+        managementDataAdapter.updateOrder(oid, { status: 'Ready', assigned: currentStaffId }).catch((err) => {
+          setNotice(`Could not sync delivery claim ${oid}: ${err?.message || 'Supabase error'}`);
+        })
+      );
     }
     show('tasks');
   };
@@ -759,7 +784,9 @@ export default function StaffOperations({ onLogout, staffSession }) {
     }
     update([id], { stage: 'picked', releasedBy: currentStaffId, releasedAt: now() }, `Drop-off pickup ${id} confirmed.`);
     if (!managementDataAdapter.isDemo) {
-      managementDataAdapter.updateOrder(id, { status: 'Completed', assigned: currentStaffId }).catch(() => {});
+      managementDataAdapter.updateOrder(id, { status: 'Completed', assigned: currentStaffId }).catch((err) => {
+        setNotice(`Could not sync pickup ${id}: ${err?.message || 'Supabase error'}`);
+      });
     }
   };
   const dispatchDeliveries = (ids) => {
@@ -778,7 +805,11 @@ export default function StaffOperations({ onLogout, staffSession }) {
         actorName: staffSession?.label || currentStaffId,
         action: 'out_for_delivery',
         patch: { status: 'Out for Delivery', assigned: currentStaffId }
-      }).catch(() => {});
+      }).then((res) => {
+        if (res?.queued && res?.error) {
+          setNotice(`Dispatch ${oid} queued for sync (${res.error}).`);
+        }
+      });
     });
     notify(`Delivery trip started: ${valid.length} order(s) Out for Delivery.`);
     setNotice(`${valid.length} delivery order(s) dispatched. Confirm each handover separately.`);
@@ -855,7 +886,7 @@ export default function StaffOperations({ onLogout, staffSession }) {
           remittance: parsed > 0 ? 'Awaiting Remittance' : 'Prepaid / No Cash'
         },
         syncResult?.queued
-          ? `Delivery ${cameraOrder} saved offline with photo proof & ${formatMoney(parsed)} COD — queued for auto-sync on reconnect.`
+          ? `Delivery ${cameraOrder} saved with photo proof & ${formatMoney(parsed)} COD — queued for auto-sync${syncResult.error ? ` (${syncResult.error})` : ' on reconnect'}.`
           : `Delivery ${cameraOrder} completed with photo proof and ${formatMoney(parsed)} COD recorded.`
       );
       setCameraOrder(null);

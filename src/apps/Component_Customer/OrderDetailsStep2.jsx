@@ -2,11 +2,12 @@ import { FiArrowLeft, FiArrowRight, FiCalendar, FiClock, FiCreditCard, FiMapPin,
 import { calculateOrderTotal, isDelivery } from './orderData.js';
 import { normalizePhonePH } from '../../services/customerAuth.js';
 import PaymentMethodSelector from '../../components/PaymentMethodSelector.jsx';
+import { formatPaymentMethodLabel } from '../../components/PaymentMethodIcons.jsx';
 
 export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, verifiedPhone }) {
   const delivery = isDelivery(draft.service);
   const details = draft.details;
-  const paymentMethod = draft.paymentMethod || 'Cash';
+  const paymentMethod = formatPaymentMethodLabel(draft.paymentMethod || 'Cash');
   const paymentReference = draft.paymentReference || '';
   const deliveryFee = delivery ? Number(draft.deliveryFee || 0) : 0;
   const setDetail = (key, value) => updateDraft({ details: { ...details, [key]: value } });
@@ -95,7 +96,7 @@ export default function OrderDetailsStep2({ draft, updateDraft, onBack, onNext, 
       <div className="order-panel">
         <h2><FiCreditCard /> Payment method</h2>
         <p className="panel-hint">
-          Select Cash, GCash, QR, BPI, or BDO. Digital payments open the official station QR &amp; account sheet and record as Pending Verification until confirmed by station management.
+          Select Cash, GCash, BPI, or BDO. Digital payments open the official station QR &amp; account sheet and record as Pending Verification until confirmed by station management.
         </p>
         <PaymentMethodSelector
           value={paymentMethod}

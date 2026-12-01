@@ -21,7 +21,7 @@ AquaBest runs as a **100% serverless Frontend + Supabase BaaS** architecture (Re
 This single idempotent script creates:
 - All **19 normalized tables** (`customers`, `customer_addresses`, `employees`, `employee_status_events`, `products`, `orders`, `order_items`, `refill_tasks`, `delivery_trips`, `trip_stops`, `payments`, `cash_remittances`, `expenses`, `inventory`, `inventory_movements`, `lent_assets`, `payment_configs`, `payment_config_audit_logs`, `audit_logs`)
 - `gallon_label` support across customer addresses, orders, refill tasks, and lent assets
-- Strict 5-method `payment_method` check constraints: `('cash', 'gcash', 'qr', 'bpi', 'bdo')`
+- Strict 4-method `payment_method` check constraints: `('cash', 'gcash', 'bpi', 'bdo')`
 - **Row Level Security (RLS)** policies separating `customer`, `staff`, `manager`, and `owner` access
 - **Storage buckets** `delivery-proofs` (authenticated staff/manager/owner) and `payment-qrs` (authenticated read, owner/admin-only write)
 
@@ -50,7 +50,7 @@ VITE_SUPABASE_ANON_KEY=YOUR-ANON-PUBLIC-KEY
 
 1. Sign in as **Owner / Super Admin** in the Business workspace (`?view=business`).
 2. Open **Payment Settings** from the sidebar or More menu.
-3. Configure account details and upload QR images (`PNG`, `JPG`, or `WEBP`, max `5 MB`) for **GCash**, **QR**, **BPI**, and **BDO**.
+3. Configure account details and upload QR images (`PNG`, `JPG`, or `WEBP`, max `5 MB`) for **GCash**, **BPI**, and **BDO**.
    - **Cash** requires no QR or account details.
    - Every edit is logged in `payment_config_audit_logs` (who changed what and when).
    - Historical orders store a snapshot of payment method/reference so future account updates never rewrite past transactions.

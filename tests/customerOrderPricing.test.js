@@ -4,6 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEMO_PRICES, DEMO_PURCHASE_PRICES, getCatalogUnitPrice } from '../src/data/managerDemo.js';
+import {
+  ALLOWED_PAYMENT_METHOD_IDS,
+  DIGITAL_PAYMENT_METHOD_IDS,
+  FIXED_PAYMENT_METHODS,
+  isDigitalPaymentMethod,
+  normalizePaymentMethodKey
+} from '../src/services/paymentConfigService.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SRC_DIR = path.resolve(__dirname, '../src');
@@ -49,11 +56,32 @@ test('Customer UI order pricing matches verified AquaBest Milan Residenze prices
   assert.equal(getCatalogUnitPrice('purified_round5', 'lent'), 45);
   assert.equal(getCatalogUnitPrice('alkaline5', 'own'), 65);
 
-  // Fixed 5-method AquaBest payment system
+  // Fixed 4-method AquaBest payment system (strictly Cash, GCash, BPI, BDO — no standalone QR)
   assert.match(orderDataSrc, /Cash on Delivery \(COD\)/);
   assert.match(orderDataSrc, /id:\s*'GCash'/);
-  assert.match(orderDataSrc, /id:\s*'QR'/);
   assert.match(orderDataSrc, /id:\s*'BPI'/);
   assert.match(orderDataSrc, /id:\s*'BDO'/);
+  assert.doesNotMatch(orderDataSrc, /id:\s*'QR'/);
   assert.doesNotMatch(orderDataSrc, /Bank Transfer|Credit \/ Debit Card/);
+});
+
+test('payment config & icon system enforce strictly 4 methods (cash, gcash, bpi, bdo) and safely normalize legacy qr', () => {
+  assert.deepEqual([...ALLOWED_PAYMENT_METHOD_IDS], ['cash', 'gcash', 'bpi', 'bdo']);
+  assert.deepEqual(FIXED_PAYMENT_METHODS.map((m) => m.id), ['cash', 'gcash', 'bpi', 'bdo']);
+  assert.deepEqual(DIGITAL_PAYMENT_METHOD_IDS, ['gcash', 'bpi', 'bdo']);
+
+  // Legacy standalone 'qr' / 'QR Payment' values normalize safely to GCash without crashing
+  assert.equal(normalizePaymentMethodKey('qr'), 'gcash');
+  assert.equal(normalizePaymentMethodKey('QR'), 'gcash');
+  assert.equal(normalizePaymentMethodKey('QR Payment'), 'gcash');
+  assert.equal(normalizePaymentMethodKey('BPI QR'), 'bpi');
+  assert.equal(normalizePaymentMethodKey('BDO QR'), 'bdo');
+  assert.equal(isDigitalPaymentMethod('QR'), true);
+  assert.equal(isDigitalPaymentMethod('Cash'), false);
+
+  const iconsSrc = fs.readFileSync(
+    path.resolve(SRC_DIR, 'components/PaymentMethodIcons.jsx'),
+    'utf8'
+  );
+  assert.doesNotMatch(iconsSrc, /\bQrPaymentIcon\b/);
 });

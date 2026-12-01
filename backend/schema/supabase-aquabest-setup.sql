@@ -6,13 +6,14 @@
 -- HOW TO RUN:
 --   1. Open your Supabase project -> SQL Editor -> New Query.
 --   2. Paste this entire file and click "Run".
---   3. Safe to re-run (idempotent tables, constraints, policies, and seeds).
+--   3. Safe to re-run (idempotent tables, column upgrades, constraints,
+--      RLS policies, storage buckets, and seeds).
 -- ============================================================================
 
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ============================================================================
--- 1. CORE IDENTITY & DIRECTORY TABLES
+-- 1. CORE IDENTITY & DIRECTORY TABLES (WITH SAFE UPGRADE FOR PRE-EXISTING TABLES)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.customers (
@@ -30,6 +31,15 @@ CREATE TABLE IF NOT EXISTS public.customers (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS auth_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS gallon_label TEXT DEFAULT '';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS customer_type TEXT NOT NULL DEFAULT 'residential';
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.customers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 CREATE TABLE IF NOT EXISTS public.customer_addresses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   customer_id UUID NOT NULL REFERENCES public.customers(id) ON DELETE CASCADE,
@@ -42,6 +52,9 @@ CREATE TABLE IF NOT EXISTS public.customer_addresses (
   is_default BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.customer_addresses ADD COLUMN IF NOT EXISTS gallon_label TEXT DEFAULT '';
+ALTER TABLE public.customer_addresses ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 
 CREATE TABLE IF NOT EXISTS public.employees (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -56,6 +69,41 @@ CREATE TABLE IF NOT EXISTS public.employees (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS auth_user_id UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS employee_code TEXT;
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS email TEXT;
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS phone TEXT;
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'staff';
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE public.employees ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'employees' AND column_name = 'primary_role'
+  ) THEN
+    UPDATE public.employees
+    SET role = primary_role
+    WHERE primary_role IN ('staff', 'manager', 'owner')
+      AND (role IS NULL OR role = '' OR role <> primary_role);
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM information_schema.columns
+    WHERE table_schema = 'public' AND table_name = 'employees' AND column_name = 'active'
+  ) THEN
+    UPDATE public.employees
+    SET status = CASE WHEN active THEN 'active' ELSE 'inactive' END
+    WHERE status IS NULL OR status = '';
+  END IF;
+
+  UPDATE public.employees
+  SET employee_code = 'EMP-' || LEFT(id::text, 8)
+  WHERE employee_code IS NULL OR employee_code = '';
+END $$;
+
 CREATE TABLE IF NOT EXISTS public.employee_status_events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   employee_id UUID NOT NULL REFERENCES public.employees(id) ON DELETE CASCADE,
@@ -66,9 +114,38 @@ CREATE TABLE IF NOT EXISTS public.employee_status_events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE public.employee_status_events ADD COLUMN IF NOT EXISTS previous_status TEXT;
+ALTER TABLE public.employee_status_events ADD COLUMN IF NOT EXISTS new_status TEXT NOT NULL DEFAULT 'active';
+ALTER TABLE public.employee_status_events ADD COLUMN IF NOT EXISTS changed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL;
+ALTER TABLE public.employee_status_events ADD COLUMN IF NOT EXISTS reason TEXT DEFAULT '';
+ALTER TABLE public.employee_status_events ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+
 -- ============================================================================
 -- 2. PRODUCT CATALOG & INVENTORY
+--    Safely archives any legacy UUID-keyed `public.products` table before
+--    creating the TEXT-keyed catalog (`purified_round5`, `alkaline5`, etc.).
 -- ============================================================================
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM information_schema.columns
+    WHERE table_schema = 'public'
+      AND table_name = 'products'
+      AND column_name = 'id'
+      AND data_type = 'uuid'
+  ) THEN
+    IF NOT EXISTS (
+      SELECT 1 FROM information_schema.tables
+      WHERE table_schema = 'public' AND table_name = 'products_legacy_backup'
+    ) THEN
+      ALTER TABLE public.products RENAME TO products_legacy_backup;
+    ELSE
+      DROP TABLE public.products;
+    END IF;
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS public.products (
   id TEXT PRIMARY KEY,
@@ -139,7 +216,7 @@ CREATE TABLE IF NOT EXISTS public.orders (
       'Out for Delivery', 'Delivered', 'Picked Up', 'Completed', 'Cancelled'
     )),
   payment_method TEXT NOT NULL DEFAULT 'cash'
-    CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+    CONSTRAINT orders_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo')),
   payment_status TEXT NOT NULL DEFAULT 'Unpaid'
     CHECK (payment_status IN ('Paid', 'Unpaid', 'Pending Verification', 'Refunded')),
   payment_reference TEXT DEFAULT '',
@@ -221,13 +298,15 @@ CREATE TABLE IF NOT EXISTS public.trip_stops (
 );
 
 -- ============================================================================
--- 4. PAYMENTS, REMITTANCES & EXPENSES (STRICT 5-METHOD CONSTRAINT)
+-- 4. PAYMENTS, REMITTANCES & EXPENSES (STRICT 4-METHOD CONSTRAINT)
+--    Allowed payment methods: 'cash', 'gcash', 'bpi', 'bdo'
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id TEXT NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
-  payment_method TEXT NOT NULL CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  payment_method TEXT NOT NULL
+    CONSTRAINT payments_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo')),
   amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
   status TEXT NOT NULL DEFAULT 'Pending Verification'
     CHECK (status IN ('Paid', 'Unpaid', 'Pending Verification', 'Rejected', 'Refunded')),
@@ -262,7 +341,7 @@ CREATE TABLE IF NOT EXISTS public.expenses (
   description TEXT NOT NULL,
   amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
   payment_method TEXT NOT NULL DEFAULT 'cash'
-    CHECK (payment_method IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+    CONSTRAINT expenses_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo')),
   payment_status TEXT NOT NULL DEFAULT 'Paid' CHECK (payment_status IN ('Paid', 'Unpaid')),
   vendor TEXT DEFAULT '',
   receipt_reference TEXT DEFAULT '',
@@ -274,11 +353,12 @@ CREATE TABLE IF NOT EXISTS public.expenses (
 );
 
 -- ============================================================================
--- 5. ADMIN PAYMENT SETTINGS & AUDIT TRAIL (5 FIXED METHODS)
+-- 5. ADMIN PAYMENT SETTINGS & AUDIT TRAIL (4 FIXED METHODS)
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS public.payment_configs (
-  method_id TEXT PRIMARY KEY CHECK (method_id IN ('cash', 'gcash', 'qr', 'bpi', 'bdo')),
+  method_id TEXT PRIMARY KEY
+    CONSTRAINT payment_configs_method_id_check CHECK (method_id IN ('cash', 'gcash', 'bpi', 'bdo')),
   display_name TEXT NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT TRUE,
   account_name TEXT NOT NULL DEFAULT '',
@@ -315,6 +395,24 @@ CREATE TABLE IF NOT EXISTS public.audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Migrate any legacy standalone 'qr' records to 'gcash' and enforce 4-method CHECK constraints
+UPDATE public.orders SET payment_method = 'gcash' WHERE payment_method = 'qr';
+UPDATE public.payments SET payment_method = 'gcash' WHERE payment_method = 'qr';
+UPDATE public.expenses SET payment_method = 'gcash' WHERE payment_method = 'qr';
+DELETE FROM public.payment_configs WHERE method_id = 'qr';
+
+ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_payment_method_check;
+ALTER TABLE public.orders ADD CONSTRAINT orders_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo'));
+
+ALTER TABLE public.payments DROP CONSTRAINT IF EXISTS payments_payment_method_check;
+ALTER TABLE public.payments ADD CONSTRAINT payments_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo'));
+
+ALTER TABLE public.expenses DROP CONSTRAINT IF EXISTS expenses_payment_method_check;
+ALTER TABLE public.expenses ADD CONSTRAINT expenses_payment_method_check CHECK (payment_method IN ('cash', 'gcash', 'bpi', 'bdo'));
+
+ALTER TABLE public.payment_configs DROP CONSTRAINT IF EXISTS payment_configs_method_id_check;
+ALTER TABLE public.payment_configs ADD CONSTRAINT payment_configs_method_id_check CHECK (method_id IN ('cash', 'gcash', 'bpi', 'bdo'));
+
 -- ============================================================================
 -- 6. INDEXES FOR FAST QUERIES & OFFLINE MERGE
 -- ============================================================================
@@ -330,7 +428,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON public.audit_logs(create
 CREATE INDEX IF NOT EXISTS idx_payment_cfg_audit_created_at ON public.payment_config_audit_logs(created_at DESC);
 
 -- ============================================================================
--- 7. SEED VERIFIED PRODUCTS, INITIAL INVENTORY & 5 FIXED PAYMENT METHODS
+-- 7. SEED VERIFIED PRODUCTS, INITIAL INVENTORY & 4 FIXED PAYMENT METHODS
 --    (NO hardcoded real account numbers or QR URLs!)
 -- ============================================================================
 
@@ -354,14 +452,17 @@ INSERT INTO public.payment_configs (method_id, display_name, enabled, account_na
 VALUES
   ('cash', 'Cash', TRUE, '', '', 'Pay directly in cash upon counter checkout or delivery handover.'),
   ('gcash', 'GCash', TRUE, '', '', 'Scan the official station GCash QR or send to the configured account number, then share your reference number for staff verification.'),
-  ('qr', 'QR', TRUE, '', '', 'Scan the official AquaBest QR Ph payment code and show or submit your reference number for verification.'),
   ('bpi', 'BPI', TRUE, '', '', 'Transfer via BPI QR or account number and keep your reference number for station verification.'),
   ('bdo', 'BDO', TRUE, '', '', 'Transfer via BDO QR or account number and keep your reference number for station verification.')
 ON CONFLICT (method_id) DO NOTHING;
 
 -- ============================================================================
--- 8. ROW LEVEL SECURITY (RLS) ROLE HELPER & POLICIES
+-- 8. TABLE PRIVILEGES & ROW LEVEL SECURITY (RLS) ROLE HELPER + POLICIES
 -- ============================================================================
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT SELECT ON public.products, public.payment_configs TO anon;
 
 CREATE OR REPLACE FUNCTION public.aquabest_role()
 RETURNS TEXT
@@ -376,6 +477,8 @@ AS $$
     'customer'
   );
 $$;
+
+GRANT EXECUTE ON FUNCTION public.aquabest_role() TO authenticated, anon;
 
 -- Enable RLS on all application tables
 ALTER TABLE public.customers ENABLE ROW LEVEL SECURITY;
@@ -398,7 +501,7 @@ ALTER TABLE public.payment_configs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.payment_config_audit_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_logs ENABLE ROW LEVEL SECURITY;
 
--- Products & Payment Configs: readable by authenticated users; owner-only write
+-- Products & Payment Configs: readable by authenticated & anon; owner/manager write
 DROP POLICY IF EXISTS products_read_all ON public.products;
 CREATE POLICY products_read_all ON public.products
   FOR SELECT TO authenticated, anon USING (TRUE);
@@ -542,10 +645,11 @@ CREATE POLICY lent_assets_ops ON public.lent_assets
   USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
   WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
 
--- Payments & Remittances: customer reads own payments; staff records; manager/owner verifies
+-- Payments & Remittances: customer reads/creates own order payments; staff/manager/owner full operational access
 DROP POLICY IF EXISTS payments_access ON public.payments;
-CREATE POLICY payments_access ON public.payments
-  FOR ALL TO authenticated
+DROP POLICY IF EXISTS payments_select_access ON public.payments;
+CREATE POLICY payments_select_access ON public.payments
+  FOR SELECT TO authenticated
   USING (
     public.aquabest_role() IN ('staff', 'manager', 'owner')
     OR EXISTS (
@@ -553,7 +657,24 @@ CREATE POLICY payments_access ON public.payments
       JOIN public.customers c ON c.id = o.customer_id
       WHERE o.id = order_id AND c.auth_user_id = auth.uid()
     )
-  )
+  );
+
+DROP POLICY IF EXISTS payments_insert_access ON public.payments;
+CREATE POLICY payments_insert_access ON public.payments
+  FOR INSERT TO authenticated
+  WITH CHECK (
+    public.aquabest_role() IN ('staff', 'manager', 'owner')
+    OR EXISTS (
+      SELECT 1 FROM public.orders o
+      JOIN public.customers c ON c.id = o.customer_id
+      WHERE o.id = order_id AND c.auth_user_id = auth.uid()
+    )
+  );
+
+DROP POLICY IF EXISTS payments_update_ops ON public.payments;
+CREATE POLICY payments_update_ops ON public.payments
+  FOR UPDATE TO authenticated
+  USING (public.aquabest_role() IN ('staff', 'manager', 'owner'))
   WITH CHECK (public.aquabest_role() IN ('staff', 'manager', 'owner'));
 
 DROP POLICY IF EXISTS cash_remittances_ops ON public.cash_remittances;
@@ -603,6 +724,12 @@ CREATE POLICY storage_delivery_proofs_write ON storage.objects
   FOR INSERT TO authenticated
   WITH CHECK (bucket_id = 'delivery-proofs' AND public.aquabest_role() IN ('staff', 'manager', 'owner'));
 
+DROP POLICY IF EXISTS storage_delivery_proofs_update ON storage.objects;
+CREATE POLICY storage_delivery_proofs_update ON storage.objects
+  FOR UPDATE TO authenticated
+  USING (bucket_id = 'delivery-proofs' AND public.aquabest_role() IN ('staff', 'manager', 'owner'))
+  WITH CHECK (bucket_id = 'delivery-proofs' AND public.aquabest_role() IN ('staff', 'manager', 'owner'));
+
 DROP POLICY IF EXISTS storage_payment_qrs_read ON storage.objects;
 CREATE POLICY storage_payment_qrs_read ON storage.objects
   FOR SELECT TO authenticated
@@ -623,3 +750,6 @@ DROP POLICY IF EXISTS storage_payment_qrs_owner_delete ON storage.objects;
 CREATE POLICY storage_payment_qrs_owner_delete ON storage.objects
   FOR DELETE TO authenticated
   USING (bucket_id = 'payment-qrs' AND public.aquabest_role() = 'owner');
+
+-- Force PostgREST to reload the updated schema cache immediately
+NOTIFY pgrst, 'reload schema';

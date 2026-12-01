@@ -27,10 +27,12 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Build Vite app (Static Demo Mode)
+      - name: Build Vite app (Live Supabase BaaS)
         env:
-          VITE_DATA_MODE: demo
-        run: npm run build:pages
+          VITE_DATA_MODE: supabase
+          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL || secrets.VITE_SUPABASE_URL || 'https://xehofylbcgftqbprfkzn.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY || secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_ZuHQFN24gh6v-qF2z9kD5g_Qkj84uek' }}
+        run: npm run build
       - name: Setup GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload site artifact

@@ -59,7 +59,7 @@ create table orders (
   fulfillment text not null check (fulfillment in ('Walk-in', 'Delivery', 'Collect & Return (Same Bottles)', 'Drop-off for Later Pickup')),
   status text not null check (status in ('pending_confirmation', 'confirmed', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'completed', 'cancelled')),
   payment_status text not null check (payment_status in ('unpaid', 'pending_verification', 'collected', 'paid', 'rejected', 'refunded')),
-  payment_method text check (payment_method in ('Cash', 'GCash', 'Bank Transfer')),
+  payment_method text check (payment_method in ('cash', 'gcash', 'bpi', 'bdo')),
   assigned_employee_id uuid references employees(id),
   subtotal_cents bigint not null check (subtotal_cents >= 0),
   delivery_fee_cents bigint not null default 0 check (delivery_fee_cents >= 0),
@@ -117,7 +117,7 @@ create table trip_stops (
 create table payments (
   id uuid primary key,
   order_id uuid not null references orders(id),
-  method text not null check (method in ('cash', 'gcash', 'bank_transfer')),
+  method text not null check (method in ('cash', 'gcash', 'bpi', 'bdo')),
   status text not null check (status in ('pending_verification', 'collected', 'paid', 'rejected', 'refunded')),
   amount_cents bigint not null check (amount_cents > 0),
   reference text,

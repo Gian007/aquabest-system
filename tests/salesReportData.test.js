@@ -210,4 +210,23 @@ test('orders without paymentMethod are grouped under Not Specified while Cash an
   assert.equal(report.paymentBreakdown['GCash'].verified, 135);
   assert.equal(report.paymentBreakdown['Not Specified'].count, 1);
   assert.equal(report.paymentBreakdown['Not Specified'].recorded, 45);
+  assert.equal(Object.hasOwn(report.paymentBreakdown, 'QR'), false);
+});
+
+test('legacy QR paymentMethod orders normalize safely into GCash without creating a standalone QR bucket', () => {
+  const report = buildSalesReportData({
+    orders: [
+      { id: 'LEG-QR', date: '2026-10-31', amount: 90, status: 'Completed', paymentStatus: 'Paid', paymentMethod: 'QR' },
+      { id: 'BPI-1', date: '2026-10-31', amount: 130, status: 'Completed', paymentStatus: 'Paid', paymentMethod: 'BPI' },
+      { id: 'BDO-1', date: '2026-10-31', amount: 45, status: 'Completed', paymentStatus: 'Unpaid', paymentMethod: 'BDO' }
+    ],
+    period: 'Daily',
+    anchorDate: '2026-10-31'
+  });
+
+  assert.equal(Object.hasOwn(report.paymentBreakdown, 'QR'), false);
+  assert.equal(report.paymentBreakdown['GCash'].count, 1);
+  assert.equal(report.paymentBreakdown['GCash'].verified, 90);
+  assert.equal(report.paymentBreakdown['BPI'].verified, 130);
+  assert.equal(report.paymentBreakdown['BDO'].recorded, 45);
 });

@@ -5,15 +5,16 @@ import CustomerWeb from './apps/CustomerWeb.jsx';
 import ManagementWeb from './apps/ManagementWeb.jsx';
 import StaffOperations from './apps/StaffOperations.jsx';
 import BusinessLogin from './apps/BusinessLogin.jsx';
+import SupabaseTest from './apps/SupabaseTest.jsx';
 import './index.css';
-import { getDemoBusinessSession, loginDemoBusiness, logoutDemoBusiness } from './services/demoBusinessAuth.js';
+import { getDemoBusinessSession, loginBusinessAccount, logoutDemoBusiness } from './services/demoBusinessAuth.js';
 import { applyThemeToDocument } from './hooks/useTheme.js';
 import { initNativeNotifications } from './services/nativeBridge.js';
 
 // Dual-APK target selector:
 // - 'business' => AquaBest Business APK (Business Login + Staff/Manager/Owner ONLY)
 // - 'customer' => AquaBest Customer APK (Customer Ordering Portal ONLY)
-// - 'all' (default web dev) => ?view=business opens Business, root opens Customer
+// - 'all' (default web dev) => ?view=business opens Business, ?view=dbtest checks Supabase, root opens Customer
 const APP_TARGET = (import.meta.env.VITE_APP_TARGET || 'all').toLowerCase();
 const view = new URLSearchParams(window.location.search).get('view');
 const businessViews = ['business', 'login', 'manager', 'staff', 'owner'];
@@ -34,8 +35,8 @@ function App() {
     initNativeNotifications();
   }, []);
 
-  const signIn = (username, password) => {
-    const next = loginDemoBusiness(username, password);
+  const signIn = async (username, password) => {
+    const next = await loginBusinessAccount(username, password);
     if (!next) return false;
     setSession(next);
     if (APP_TARGET === 'all') window.history.replaceState({}, '', businessUrl());
@@ -46,6 +47,10 @@ function App() {
     setSession(null);
     if (APP_TARGET === 'all') window.history.replaceState({}, '', businessUrl());
   };
+
+  if (APP_TARGET === 'all' && view === 'dbtest') {
+    return <SupabaseTest />;
+  }
 
   if (APP_TARGET === 'customer') {
     return <CustomerWeb isCustomerOnlyApk />;

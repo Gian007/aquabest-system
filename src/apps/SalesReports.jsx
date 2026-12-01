@@ -452,7 +452,7 @@ export default function SalesReports({
 
       {/* Multi-Channel Payment Totals Strip */}
       <div className="owner-channel-strip" role="region" aria-label="Payment Channel Totals">
-        {['Cash', 'GCash', 'QR', 'BPI', 'BDO'].map((method) => {
+        {['Cash', 'GCash', 'BPI', 'BDO'].map((method) => {
           const ch = paymentBreakdown[method] || { count: 0, recorded: 0, verified: 0 };
           return (
             <div className="owner-channel-pill" key={method}>
@@ -894,8 +894,8 @@ export default function SalesReports({
                   <div key={method} style={{ marginBottom: 8 }}>
                     <div className="mgmt-row">
                       <span className="mgmt-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                        <PaymentMethodIcon method={method} size={15} />
-                        {formatPaymentMethodLabel(method)} ({data.count === 1 ? '1 order' : `${data.count} orders`})
+                        {method !== 'Not Specified' && <PaymentMethodIcon method={method} size={15} />}
+                        {method === 'Not Specified' ? 'Not Specified' : formatPaymentMethodLabel(method)} ({data.count === 1 ? '1 order' : `${data.count} orders`})
                       </span>
                       <strong>
                         {formatMoney(data.verified)}{' '}

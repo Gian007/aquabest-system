@@ -8,6 +8,7 @@ import {
   formatMoney,
   getCatalogUnitPrice
 } from '../../data/managerDemo.js';
+import { normalizePaymentMethodKey } from '../../services/paymentConfigService.js';
 
 export const CUSTOMER_REFILL_PRICES = Object.freeze({ ...DEMO_PRICES });
 export const CUSTOMER_PURCHASE_PRICES = Object.freeze({ ...DEMO_PURCHASE_PRICES });
@@ -78,6 +79,7 @@ export const serviceOptions = {
 export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
   {
     id: 'Cash',
+    key: 'cash',
     labelDelivery: 'Cash on Delivery (COD)',
     labelPickup: 'Cash at Station',
     detailDelivery: 'Pay directly in cash to the delivery rider upon handover.',
@@ -86,6 +88,7 @@ export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
   },
   {
     id: 'GCash',
+    key: 'gcash',
     labelDelivery: 'GCash',
     labelPickup: 'GCash',
     detailDelivery: 'Scan station GCash QR or transfer; verified by station staff.',
@@ -93,15 +96,8 @@ export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
     requiresReference: true
   },
   {
-    id: 'QR',
-    labelDelivery: 'QR Payment',
-    labelPickup: 'QR Payment',
-    detailDelivery: 'Scan official AquaBest QR Ph code; verified by station staff.',
-    detailPickup: 'Scan official AquaBest QR Ph code; verified by station staff.',
-    requiresReference: true
-  },
-  {
     id: 'BPI',
+    key: 'bpi',
     labelDelivery: 'BPI',
     labelPickup: 'BPI',
     detailDelivery: 'Transfer via BPI QR or account; verified by station staff.',
@@ -110,6 +106,7 @@ export const CUSTOMER_PAYMENT_METHODS = Object.freeze([
   },
   {
     id: 'BDO',
+    key: 'bdo',
     labelDelivery: 'BDO',
     labelPickup: 'BDO',
     detailDelivery: 'Transfer via BDO QR or account; verified by station staff.',
@@ -136,7 +133,8 @@ export const calculateOrderTotal = (quantities = {}, ownership = 'own', arrangem
 };
 
 export const getPaymentMethodLabel = (methodId = 'Cash', delivery = true) => {
-  const found = CUSTOMER_PAYMENT_METHODS.find((m) => m.id === methodId) || CUSTOMER_PAYMENT_METHODS[0];
+  const key = normalizePaymentMethodKey(methodId);
+  const found = CUSTOMER_PAYMENT_METHODS.find((m) => m.key === key) || CUSTOMER_PAYMENT_METHODS[0];
   return delivery ? found.labelDelivery : found.labelPickup;
 };
 

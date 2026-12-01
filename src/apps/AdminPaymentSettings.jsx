@@ -10,29 +10,34 @@ import {
 } from 'react-icons/fi';
 import {
   FIXED_PAYMENT_METHODS,
-  loadPaymentConfigAuditLogs,
-  loadPaymentConfigs,
+  loadPaymentConfigAuditLogsWithStatus,
+  loadPaymentConfigsWithStatus,
   removePaymentQrImage,
   savePaymentConfig,
   uploadPaymentQrImage,
   validateQrImageFile
 } from '../services/paymentConfigService.js';
-import { PaymentMethodIcon } from '../components/PaymentMethodIcons.jsx';
+import { PaymentMethodIcon, formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
 
 export default function AdminPaymentSettings({ isOwner = false, actorName = 'Owner / Super Admin', onNotify }) {
   const [configs, setConfigs] = useState(null);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [backendWarning, setBackendWarning] = useState('');
   const [savingId, setSavingId] = useState('');
   const [errorByMethod, setErrorByMethod] = useState({});
   const [feedback, setFeedback] = useState('');
 
   useEffect(() => {
     let active = true;
-    Promise.all([loadPaymentConfigs(), loadPaymentConfigAuditLogs()]).then(([loadedConfigs, logs]) => {
-      if (!active) return;
-      setConfigs(loadedConfigs);
-      setAuditLogs(logs);
-    });
+    Promise.all([loadPaymentConfigsWithStatus(), loadPaymentConfigAuditLogsWithStatus()]).then(
+      ([cfgRes, logRes]) => {
+        if (!active) return;
+        setConfigs(cfgRes.configs);
+        setAuditLogs(logRes.logs);
+        const warnings = [cfgRes.error, logRes.error].filter(Boolean);
+        setBackendWarning(warnings.join(' | '));
+      }
+    );
     return () => {
       active = false;
     };
@@ -84,6 +89,7 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
       );
       setConfigs(updated);
       setAuditLogs((prev) => [auditEntry, ...prev].slice(0, 50));
+      setBackendWarning('');
       const msg = `${methodMeta.label} payment settings saved and logged.`;
       setFeedback(msg);
       onNotify?.(msg);
@@ -109,6 +115,7 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
       const { configs: updated, auditEntry } = await uploadPaymentQrImage(methodMeta.id, file, { name: actorName });
       setConfigs(updated);
       setAuditLogs((prev) => [auditEntry, ...prev].slice(0, 50));
+      setBackendWarning('');
       const msg = `${methodMeta.label} QR image uploaded successfully.`;
       setFeedback(msg);
       onNotify?.(msg);
@@ -125,6 +132,7 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
       const { configs: updated, auditEntry } = await removePaymentQrImage(methodMeta.id, { name: actorName });
       setConfigs(updated);
       setAuditLogs((prev) => [auditEntry, ...prev].slice(0, 50));
+      setBackendWarning('');
       const msg = `${methodMeta.label} QR image removed.`;
       setFeedback(msg);
       onNotify?.(msg);
@@ -137,6 +145,13 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
 
   return (
     <div className="ab-pay-settings">
+      {backendWarning && (
+        <div className="mgmt-notice" role="alert" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <FiAlertTriangle aria-hidden="true" />
+          <span>Supabase payment config sync error: {backendWarning}</span>
+        </div>
+      )}
+
       {feedback && (
         <div className="mgmt-toast" role="status" style={{ position: 'static', marginBottom: 14 }}>
           <FiCheckCircle aria-hidden="true" /> {feedback}
@@ -144,12 +159,12 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
       )}
 
       <div className="mgmt-card ab-pay-settings-intro">
-        <strong>Fixed 5-Method AquaBest Payment System</strong>
+        <strong>Fixed 4-Method AquaBest Payment System</strong>
         <p className="mgmt-sub" style={{ margin: '6px 0 0' }}>
           Configure station account details and upload QR images (PNG, JPG, or WEBP · max 5 MB) for{' '}
-          <strong>GCash</strong>, <strong>QR</strong>, <strong>BPI</strong>, and <strong>BDO</strong>. Cash requires
-          no QR or account details. Past orders keep an immutable payment snapshot so changing details here never alters
-          historical records.
+          <strong>GCash</strong>, <strong>BPI</strong>, and <strong>BDO</strong>. Cash requires no QR or account
+          details. Past orders keep an immutable payment snapshot so changing details here never alters historical
+          records.
         </p>
       </div>
 
@@ -173,7 +188,13 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
                   </span>
                   <div>
                     <h3>{m.label}</h3>
-                    <small>{isCash ? 'Always active · No QR or account required' : entry.qrImageUrl ? 'QR image active' : 'No QR uploaded yet'}</small>
+                    <small>
+                      {isCash
+                        ? 'Always active · No QR or account required'
+                        : entry.qrImageUrl
+                          ? 'QR image active'
+                          : 'No QR uploaded yet'}
+                    </small>
                   </div>
                 </div>
                 {!isCash && (
@@ -194,43 +215,28 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
                 </p>
               ) : (
                 <div className="ab-pay-config-body">
-                  {m.requiresAccount && (
-                    <div className="ab-pay-field-row">
-                      <div className="mgmt-field">
-                        <label htmlFor={`cfg-name-${m.id}`}>Account Name</label>
-                        <input
-                          id={`cfg-name-${m.id}`}
-                          type="text"
-                          value={entry.accountName || ''}
-                          onChange={(e) => updateDraft(m.id, 'accountName', e.target.value)}
-                          placeholder={`AquaBest ${m.label} Account Name`}
-                        />
-                      </div>
-                      <div className="mgmt-field">
-                        <label htmlFor={`cfg-num-${m.id}`}>{m.accountNumberLabel || 'Account Number'}</label>
-                        <input
-                          id={`cfg-num-${m.id}`}
-                          type="text"
-                          value={entry.accountNumber || ''}
-                          onChange={(e) => updateDraft(m.id, 'accountNumber', e.target.value)}
-                          placeholder={m.accountNumberPlaceholder || 'Enter account number'}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {!m.requiresAccount && (
+                  <div className="ab-pay-field-row">
                     <div className="mgmt-field">
-                      <label htmlFor={`cfg-name-${m.id}`}>Merchant Display Name (optional)</label>
+                      <label htmlFor={`cfg-name-${m.id}`}>Account Name</label>
                       <input
                         id={`cfg-name-${m.id}`}
                         type="text"
                         value={entry.accountName || ''}
                         onChange={(e) => updateDraft(m.id, 'accountName', e.target.value)}
-                        placeholder="e.g. AquaBest Milan Residenze QR Ph"
+                        placeholder={`AquaBest ${m.label} Account Name`}
                       />
                     </div>
-                  )}
+                    <div className="mgmt-field">
+                      <label htmlFor={`cfg-num-${m.id}`}>{m.accountNumberLabel || 'Account Number'}</label>
+                      <input
+                        id={`cfg-num-${m.id}`}
+                        type="text"
+                        value={entry.accountNumber || ''}
+                        onChange={(e) => updateDraft(m.id, 'accountNumber', e.target.value)}
+                        placeholder={m.accountNumberPlaceholder || 'Enter account number'}
+                      />
+                    </div>
+                  </div>
 
                   <div className="mgmt-field">
                     <label htmlFor={`cfg-inst-${m.id}`}>Payment Instructions</label>
@@ -324,7 +330,7 @@ export default function AdminPaymentSettings({ isOwner = false, actorName = 'Own
                 <div>
                   <strong>{log.action}</strong>
                   <small>
-                    Method: {String(log.methodId || '').toUpperCase()} · By {log.changedByName}
+                    Method: {formatPaymentMethodLabel(log.methodId || 'cash')} · By {log.changedByName}
                   </small>
                 </div>
                 <small className="tnum">

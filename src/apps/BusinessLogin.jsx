@@ -31,8 +31,8 @@ export default function BusinessLogin({ onLogin, isBusinessOnlyApk = false }) {
     try {
       const accepted=await onLogin(identity,password);
       if(!accepted)setError('Invalid credentials. Check your details and try again.');
-    }catch{
-      setError('Could not sign in. Please try again.');
+    }catch(err){
+      setError(err?.message || 'Could not sign in. Please try again.');
     }finally{
       setSubmitting(false);
     }

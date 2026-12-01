@@ -31,10 +31,10 @@ function classifyPaymentMethod(order) {
   const value = String(order?.paymentMethod || order?.method || '').trim().toLowerCase();
   if (!value) return 'Not Specified';
   if (value === 'cash' || value.includes('cod')) return 'Cash';
-  if (value === 'gcash' || value.includes('gcash')) return 'GCash';
-  if (value === 'qr' || value.includes('qr')) return 'QR';
   if (value === 'bpi' || value.includes('bpi') || value.includes('bank') || value.includes('transfer')) return 'BPI';
   if (value === 'bdo' || value.includes('bdo')) return 'BDO';
+  // Legacy standalone 'qr' / 'QR Payment' records safely normalize into GCash
+  if (value === 'gcash' || value.includes('gcash') || value === 'qr' || value.includes('qr')) return 'GCash';
   return 'Not Specified';
 }
 
@@ -77,7 +77,6 @@ function createPaymentBreakdown(records) {
   const result = {
     Cash: { recorded: 0, verified: 0, count: 0 },
     GCash: { recorded: 0, verified: 0, count: 0 },
-    QR: { recorded: 0, verified: 0, count: 0 },
     BPI: { recorded: 0, verified: 0, count: 0 },
     BDO: { recorded: 0, verified: 0, count: 0 },
     'Not Specified': { recorded: 0, verified: 0, count: 0 }

@@ -9,6 +9,8 @@ import MyOrders from './Component_Customer/MyOrders.jsx';
 import { calculateOrderTotal, isDelivery } from './Component_Customer/orderData.js';
 import { canCustomerPlaceOrder, getCustomerSession, signOutCustomer } from '../services/customerAuth.js';
 import { managementDataAdapter } from '../services/managementDataAdapter.js';
+import { formatPaymentMethodLabel } from '../components/PaymentMethodIcons.jsx';
+import { isDigitalPaymentMethod } from '../services/paymentConfigService.js';
 import {
   consumeLaunchTarget,
   fireCustomerStatusNotification,
@@ -65,7 +67,12 @@ const readSavedOrders = () => {
     const raw = window.localStorage.getItem(CUSTOMER_ORDERS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+      if (Array.isArray(parsed)) {
+        return parsed.map((o) => ({
+          ...o,
+          paymentMethod: formatPaymentMethodLabel(o.paymentMethod || 'Cash')
+        }));
+      }
     }
   } catch {
     // Fallback to sampleData in demo mode
@@ -142,17 +149,18 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
     return () => window.removeEventListener('aquabest:launchTarget', onEvent);
   }, [customer, orders]);
 
-  // Sync live orders & status updates from SQLite/adapter into Customer My Orders
+  // Sync live orders & status updates from Supabase/adapter into Customer My Orders
   useEffect(() => {
     const syncStatuses = async () => {
       try {
-        const ws = await managementDataAdapter.loadWorkspace();
-        if (!Array.isArray(ws?.orders)) return;
-        const mapById = new Map(ws.orders.map((o) => [o.id, o]));
+        const serverOrders = await managementDataAdapter.loadCustomerOrders();
+        if (!Array.isArray(serverOrders)) return;
+        const mapById = new Map(serverOrders.map((o) => [o.id, o]));
         const matchingFromServer = !managementDataAdapter.isDemo && customer
-          ? ws.orders
+          ? serverOrders
               .filter(
                 (o) =>
+                  (customer.customerRecordId && o.customerId === customer.customerRecordId) ||
                   (customer.id && o.customerId === customer.id) ||
                   (customer.fullName && String(o.customer || '').toLowerCase() === customer.fullName.toLowerCase()) ||
                   (customer.gallonLabel && o.gallonLabel && o.gallonLabel.toLowerCase() === customer.gallonLabel.toLowerCase())
@@ -160,11 +168,11 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
               .map((o) => ({
                 id: o.id,
                 createdAt: o.date || String(o.createdAt || '').slice(0, 10),
-                customerId: o.customerId || customer.id,
+                customerId: o.customerId || customer.customerRecordId || customer.id,
                 gallonLabel: o.gallonLabel || customer.gallonLabel || '',
                 status: o.status,
                 paymentStatus: o.paymentStatus,
-                paymentMethod: o.paymentMethod || 'Cash',
+                paymentMethod: formatPaymentMethodLabel(o.paymentMethod || 'Cash'),
                 paymentReference: o.reference || '',
                 ownership: o.ownership || 'own',
                 arrangement: o.arrangement || 'refill',
@@ -182,6 +190,7 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
               ...o,
               status: match.status || o.status,
               paymentStatus: match.paymentStatus || o.paymentStatus,
+              paymentMethod: formatPaymentMethodLabel(match.paymentMethod || o.paymentMethod || 'Cash'),
               paymentReference: match.reference || o.paymentReference || ''
             };
           });
@@ -189,8 +198,10 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
           const merged = [...matchingFromServer.filter((o) => !seenIds.has(o.id)), ...updated];
           return merged;
         });
-      } catch {
-        // Ignore offline errors
+      } catch (err) {
+        if (!managementDataAdapter.isDemo && err?.message) {
+          setNotice((prev) => prev || `Live order sync error: ${err.message}`);
+        }
       }
     };
     syncStatuses();
@@ -285,7 +296,11 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
             ? 'Drop-off for Later Pickup'
             : 'Delivery';
 
+      const cleanPaymentMethod = formatPaymentMethodLabel(draft.paymentMethod || 'Cash');
+      const isDigital = isDigitalPaymentMethod(cleanPaymentMethod);
+
       const res = await managementDataAdapter.createOrder({
+        customerId: customer.customerRecordId || customer.id,
         customer: draft.details.name.trim() || customer.fullName,
         gallonLabel: (draft.details.gallonLabel || customer.gallonLabel || '').trim(),
         source: 'Online',
@@ -293,8 +308,8 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
         ownership: draft.ownership,
         arrangement,
         deliveryFee,
-        paymentMethod: draft.paymentMethod || 'Cash',
-        paymentStatus: draft.paymentMethod === 'Cash' ? 'Unpaid' : 'Pending Verification',
+        paymentMethod: cleanPaymentMethod,
+        paymentStatus: isDigital ? 'Pending Verification' : 'Unpaid',
         reference: draft.paymentReference || '',
         notes: [
           delivery ? `${draft.details.address}, ${draft.details.barangay}${draft.details.landmark ? ` (${draft.details.landmark})` : ''}` : 'Station Pickup',
@@ -309,11 +324,11 @@ export default function CustomerWeb({ isCustomerOnlyApk = false }) {
       const order = {
         id: orderId,
         createdAt: new Date().toLocaleDateString('en-CA'),
-        customerId: customer?.id,
+        customerId: customer?.customerRecordId || customer?.id,
         gallonLabel: (draft.details.gallonLabel || customer?.gallonLabel || '').trim(),
         status: 'Pending Confirmation',
-        paymentStatus: draft.paymentMethod === 'Cash' ? 'Unpaid' : 'Pending Verification',
-        paymentMethod: draft.paymentMethod || 'Cash',
+        paymentStatus: isDigital ? 'Pending Verification' : 'Unpaid',
+        paymentMethod: cleanPaymentMethod,
         paymentReference: draft.paymentReference || '',
         ownership: draft.ownership,
         arrangement,

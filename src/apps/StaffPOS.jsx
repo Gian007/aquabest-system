@@ -234,7 +234,7 @@ export default function StaffPOS({ sale, onChange, onSave, onClear, saving = fal
 
       <div className="mgmt-card" style={{ marginTop: 12 }}>
         <Section title="3. Payment" />
-        <Field label="Payment Method (5 Fixed AquaBest Methods)">
+        <Field label="Payment Method (4 Fixed AquaBest Methods)">
           <PaymentMethodSelector
             value={sale.paymentMethod}
             mode="pos"

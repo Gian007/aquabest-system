@@ -1,7 +1,7 @@
 // Unified Data Adapter for AquaBest Management System (Milan Residenze, Fairview, QC).
 // Supports two clean execution modes with one shared interface:
 //   1. 'supabase' (default whenever VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY are configured in .env)
-//   2. 'demo' (automatic fallback when .env keys are not yet configured, or when offline/explicitly set)
+//   2. 'demo' (automatic fallback when .env keys are not yet configured, or when explicitly set)
 //      Uses bundled src/data/demo/aquabest-demo-2026.json with browser-local localStorage persistence.
 
 import bundledDemoDataset from '../data/demo/aquabest-demo-2026.json' with { type: 'json' };
@@ -46,6 +46,19 @@ function getStorage(customStorage) {
   return typeof window !== 'undefined' ? window.localStorage : null;
 }
 
+function sanitizeLegacyPaymentRecord(record) {
+  if (!record || typeof record !== 'object') return record;
+  const rawMethod = record.paymentMethod || record.method || '';
+  if (!rawMethod) return record;
+  const lower = String(rawMethod).trim().toLowerCase();
+  if (lower === 'qr' || lower.includes('qr')) {
+    const key = normalizePaymentMethodKey(rawMethod);
+    const label = getPaymentMethodMeta(key).label;
+    return { ...record, paymentMethod: label, paymentMethodKey: key, method: label };
+  }
+  return record;
+}
+
 function buildInitialDemoWorkspace() {
   const data = cloneDataset();
   return {
@@ -58,8 +71,8 @@ function buildInitialDemoWorkspace() {
     employees: data.employees || [],
     customers: data.customers || [],
     products: data.products || [],
-    orders: data.orders || [],
-    expenses: data.expenses || [],
+    orders: (data.orders || []).map(sanitizeLegacyPaymentRecord),
+    expenses: (data.expenses || []).map(sanitizeLegacyPaymentRecord),
     stock: (data.inventory || []).map((item) => ({
       id: item.id,
       label: item.label,
@@ -84,7 +97,13 @@ export function loadDemoWorkspace(customStorage) {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && parsed.version === DEMO_DATASET_VERSION && Array.isArray(parsed.orders)) {
-          return parsed;
+          return {
+            ...parsed,
+            orders: parsed.orders.map(sanitizeLegacyPaymentRecord),
+            expenses: Array.isArray(parsed.expenses)
+              ? parsed.expenses.map(sanitizeLegacyPaymentRecord)
+              : []
+          };
         }
       }
     } catch {
@@ -150,7 +169,7 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
             ...cached,
             mode: 'supabase',
             backendStatus: 'offline',
-            backendError: err?.message || 'Supabase unreachable — showing cached data.'
+            backendError: err?.message || 'Supabase request failed — showing cached data.'
           };
         }
       }
@@ -162,6 +181,14 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         backendError: '',
         ...ws
       };
+    },
+
+    async loadCustomerOrders() {
+      if (activeMode === 'supabase') {
+        return supabaseDataAdapter.loadCustomerOrders();
+      }
+      const ws = loadDemoWorkspace(storage);
+      return ws.orders || [];
     },
 
     async createOrder(payload) {
@@ -181,8 +208,10 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       const source = payload.source || 'Walk-in';
       const isWalkIn = source === 'Walk-in';
       const service = isWalkIn ? 'Walk-in' : (payload.service || 'Delivery');
-      const ownership = payload.ownership || 'own';
-      const isStoreStock = ownership === 'lent' || ownership === 'sold' || ownership === 'store';
+      const ownership = payload.ownership === 'store'
+        ? (payload.arrangement === 'purchase' ? 'sold' : 'lent')
+        : (payload.ownership || 'own');
+      const isStoreStock = ownership === 'lent' || ownership === 'sold';
       const arrangement = ownership === 'sold'
         ? 'purchase'
         : ownership === 'lent'
@@ -222,6 +251,7 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       const record = {
         id,
         orderNumber: id,
+        customerId: payload.customerId || null,
         customer: String(payload.customer || '').trim() || 'Walk-in Customer',
         gallonLabel: String(payload.gallonLabel || payload.gallon_label || '').trim() || (isWalkIn ? 'Walk-in Counter' : ''),
         source,
@@ -321,15 +351,22 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       }
 
       const nowIso = new Date().toISOString();
+      const normalizedPatch = patch.paymentMethod !== undefined
+        ? {
+            ...patch,
+            paymentMethod: getPaymentMethodMeta(patch.paymentMethod).label,
+            paymentMethodKey: normalizePaymentMethodKey(patch.paymentMethod)
+          }
+        : patch;
       let updated = null;
       const nextWs = mutateDemoWorkspace((ws) => ({
         ...ws,
         orders: ws.orders.map((o) => {
           if (o.id !== id) return o;
-          const completedAt = ['Completed', 'Delivered', 'Picked Up'].includes(patch.status) && !o.completed_at
+          const completedAt = ['Completed', 'Delivered', 'Picked Up'].includes(normalizedPatch.status) && !o.completed_at
             ? nowIso
             : o.completed_at;
-          updated = { ...o, ...patch, updated_at: nowIso, completed_at: completedAt };
+          updated = { ...o, ...normalizedPatch, updated_at: nowIso, completed_at: completedAt };
           return updated;
         })
       }), storage);
@@ -347,21 +384,27 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       }
 
       const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      let syncError = '';
       if (activeMode === 'supabase' && !isBrowserOffline) {
         try {
           await supabaseDataAdapter.syncOfflineTaskCompletion(event);
-          return { synced: true, queued: false };
-        } catch {
-          // Network blip -> fall through to Offline Outbox so zero work is ever lost
+          return { synced: true, queued: false, error: '' };
+        } catch (err) {
+          syncError = err?.message || 'Supabase sync failed';
         }
       }
 
       if (activeMode === 'supabase' || isBrowserOffline) {
-        enqueueOfflineTaskEvent(event);
-        return { synced: false, queued: true, pendingCount: getPendingOutboxCount() };
+        enqueueOfflineTaskEvent({ ...event, lastError: syncError });
+        return {
+          synced: false,
+          queued: true,
+          pendingCount: getPendingOutboxCount(),
+          error: syncError
+        };
       }
 
-      return { synced: true, queued: false };
+      return { synced: true, queued: false, error: '' };
     },
 
     async flushOutbox() {
@@ -396,7 +439,12 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
       const nextWs = mutateDemoWorkspace((ws) => ({
         ...ws,
         stock: ws.stock.map((s) =>
-          s.id === productId ? { ...s, quantity: Math.max(0, s.quantity + (type === 'IN' ? qty : -qty)) } : s
+          s.id === productId
+            ? {
+                ...s,
+                quantity: type === 'ADJUST' ? Math.max(0, qty) : Math.max(0, s.quantity + (type === 'IN' ? qty : -qty))
+              }
+            : s
         ),
         stockLog: [movement, ...ws.stockLog]
       }), storage);
@@ -452,6 +500,8 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         ...payload,
         paymentMethod: getPaymentMethodMeta(methodKey).label,
         paymentMethodKey: methodKey,
+        receiptReference: payload.receiptReference ?? payload.reference ?? '',
+        reference: payload.reference ?? payload.receiptReference ?? '',
         id: `EXP-DEMO-${Date.now()}`,
         amount: Number(payload.amount),
         active: true
@@ -468,12 +518,20 @@ export function createManagementDataAdapter({ mode, storage } = {}) {
         return supabaseDataAdapter.updateExpense(id, patch);
       }
 
+      const normalizedPatch = patch.paymentMethod !== undefined
+        ? {
+            ...patch,
+            paymentMethod: getPaymentMethodMeta(patch.paymentMethod).label,
+            paymentMethodKey: normalizePaymentMethodKey(patch.paymentMethod)
+          }
+        : patch;
+
       let updated = null;
       const nextWs = mutateDemoWorkspace((ws) => ({
         ...ws,
         expenses: ws.expenses.map((e) => {
           if (e.id !== id) return e;
-          updated = { ...e, ...patch };
+          updated = { ...e, ...normalizedPatch };
           return updated;
         })
       }), storage);

@@ -280,7 +280,7 @@ export default function OwnerOperations({
     </div>
 
     <div className="owner-channel-strip" role="region" aria-label="Multi-Channel Payment Totals">
-     {['Cash','GCash','QR','BPI','BDO'].map(channel=>{
+     {['Cash','GCash','BPI','BDO'].map(channel=>{
       const ch=dashboardData.financials.paymentBreakdown?.[channel]||{recorded:0,verified:0,count:0};
       return (
        <div className="owner-channel-pill" key={channel}>
@@ -742,10 +742,10 @@ export default function OwnerOperations({
  {page==='reports'&&<SalesReports orders={orders} expenses={expenses} setExpenses={setExpenses} onNotice={record} isOwner/>}
  {page==='employees'&&<EmployeeDirectory initialEmployees={employees} orders={orders} onEvent={record}/>}
  {page==='approvals'&&<>
-  <Title eyebrow="Payment review" title="Payment Verification" description="Check submitted GCash, QR, BPI, and BDO references and cash received from drivers."/>
+  <Title eyebrow="Payment review" title="Payment Verification" description="Check submitted GCash, BPI, and BDO references and cash received from drivers."/>
   <div className="mgmt-notice">A reference number alone does not prove payment. Check the actual AquaBest account or physically count cash before acknowledging any transaction.</div>
-  <div className="mgmt-section-title"><h2>Digital Payments (GCash, QR, BPI &amp; BDO)</h2></div>
-  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.customer,t.orderId)}</strong><p className="mgmt-sub">{formatPaymentMethodLabel(t.paymentMethod)} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for '+formatOrderTitle(t.customer,t.orderId))}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending digital payment proofs</strong><p>Submitted GCash, QR, BPI, or BDO references appear here for verification.</p></div>}</div>
+  <div className="mgmt-section-title"><h2>Digital Payments (GCash, BPI &amp; BDO)</h2></div>
+  <div className="mgmt-card">{pendingElectronic.length?pendingElectronic.map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.customer,t.orderId)}</strong><p className="mgmt-sub">{formatPaymentMethodLabel(t.paymentMethod)} · {formatMoney(t.amount)} · Ref: {t.reference||'Missing'}</p><p className="mgmt-sub">Status: Pending verification</p></div><button className="mgmt-btn secondary" onClick={()=>{setVerification(old=>[...old,t.id]);record('Reviewed electronic payment proof for '+formatOrderTitle(t.customer,t.orderId))}}>Mark Reviewed</button></div>):<div className="owner-empty"><FiCreditCard size={22}/><strong>No pending digital payment proofs</strong><p>Submitted GCash, BPI, or BDO references appear here for verification.</p></div>}</div>
   <div className="mgmt-section-title"><h2>Cash Collected by Drivers</h2></div>
   <div className="mgmt-card">{trips.filter(t=>t.remittance==='Awaiting Remittance').length?trips.filter(t=>t.remittance==='Awaiting Remittance').map(t=><div className="mgmt-row" key={t.id}><div><strong className="mgmt-row-title ab-order-title">{formatOrderTitle(t.driver,t.orderId)}</strong><p className="mgmt-sub">{formatMoney(t.collectedCash||0)} collected · Pending handover</p></div><button className="mgmt-btn secondary" disabled={approvals.includes(t.id)} onClick={()=>{setApprovals(old=>[...old,t.id]);record('Reviewed pending cash remittance for '+formatOrderTitle(t.driver,t.orderId))}}>{approvals.includes(t.id)?'Reviewed':'Mark Reviewed'}</button></div>):<div className="owner-empty"><PesoIcon size={22}/><strong>No cash awaiting remittance</strong><p>Driver COD collections will be listed here when pending handover.</p></div>}</div>{demo}
  </>}
@@ -763,14 +763,14 @@ export default function OwnerOperations({
   {isDemoMode&&onResetDemoData&&(
    <div className="mgmt-card owner-settings-entry" style={{marginTop:14}}>
     <div className="owner-settings-entry-copy">
-     <strong><FiRotateCcw size={16} aria-hidden="true"/> Static Demo Dataset (Sep–Nov 2026)</strong>
-     <p className="mgmt-sub">Changes made in Demo Mode are saved locally in this browser only. Reset to restore the original three-month demonstration dataset.</p>
+     <strong><FiRotateCcw size={16} aria-hidden="true"/> Static Demo Dataset (Dec 2025 – Dec 2026)</strong>
+     <p className="mgmt-sub">Changes made in Demo Mode are saved locally in this browser only. Reset to restore the original 1-year dataset.</p>
     </div>
     {!confirmResetDemo?(
      <button type="button" className="mgmt-btn secondary" onClick={()=>setConfirmResetDemo(true)}><FiRotateCcw/> Reset Demo Data</button>
     ):(
      <div className="owner-reset-confirm" role="alert">
-      <span>Restore original September–November 2026 demo records?</span>
+      <span>Restore original 1-year (Dec 2025 – Dec 2026) demo records?</span>
       <button type="button" className="mgmt-btn" onClick={()=>{onResetDemoData();setConfirmResetDemo(false);}}>Confirm Reset</button>
       <button type="button" className="mgmt-btn secondary" onClick={()=>setConfirmResetDemo(false)}>Cancel</button>
      </div>
@@ -788,7 +788,7 @@ export default function OwnerOperations({
  </>}
  {page==='more'&&<>
   <Title eyebrow="Owner access" title="All Modules" description="Operational views and business administration."/>
-  <div className="mgmt-more">{[[FiClipboard,'Operations Queue','queue','Operational task execution'],[FiUsers,'Customers','customers','Customer profiles, history & borrowed bottles'],[FiUsers,'Staff Monitoring','staff','Staff workload and activity'],[FiTruck,'Trips & Pickups','collections','Delivery trips and customer pickups'],[PesoIcon,'Cash Remittance','remittance','Verify COD cash handovers from staff'],[FiPackage,'Products & Services','products','Verified station pricing & catalog'],[FiClipboard,'Orders','orders','Order records and gallon label tracking'],[FiPackage,'Inventory & Bottles','inventory','Unique Bottle IDs, stock & dispensers'],[FiCreditCard,'Payments','payments','Cash, GCash, QR, BPI & BDO balances'],[FiSliders,'Payment Settings','payment-settings','Admin QR images & station bank accounts'],[FiUsers,'Employees & Access','employees','Three-role team directory'],[FiSettings,'Settings','settings','Business rules and dashboard customization'],[FiShield,'Audit Logs','audit','Administrative activity history'],[FiAlertTriangle,'Verification','approvals','Digital payment proofs and cash checks']].map(([Icon,title,target,desc])=><button type="button" key={target} onClick={()=>go(target)}><Icon/><strong>{title}</strong><small>{desc}</small></button>)}</div>{demo}
+  <div className="mgmt-more">{[[FiClipboard,'Operations Queue','queue','Operational task execution'],[FiUsers,'Customers','customers','Customer profiles, history & borrowed bottles'],[FiUsers,'Staff Monitoring','staff','Staff workload and activity'],[FiTruck,'Trips & Pickups','collections','Delivery trips and customer pickups'],[PesoIcon,'Cash Remittance','remittance','Verify COD cash handovers from staff'],[FiPackage,'Products & Services','products','Verified station pricing & catalog'],[FiClipboard,'Orders','orders','Order records and gallon label tracking'],[FiPackage,'Inventory & Bottles','inventory','Unique Bottle IDs, stock & dispensers'],[FiCreditCard,'Payments','payments','Cash, GCash, BPI & BDO balances'],[FiSliders,'Payment Settings','payment-settings','Admin QR images & station bank accounts'],[FiUsers,'Employees & Access','employees','Three-role team directory'],[FiSettings,'Settings','settings','Business rules and dashboard customization'],[FiShield,'Audit Logs','audit','Administrative activity history'],[FiAlertTriangle,'Verification','approvals','Digital payment proofs and cash checks']].map(([Icon,title,target,desc])=><button type="button" key={target} onClick={()=>go(target)}><Icon/><strong>{title}</strong><small>{desc}</small></button>)}</div>{demo}
  </>}
  </>;
 }
